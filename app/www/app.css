@@ -1,5 +1,5 @@
 /* Стилът е пренесен от design/style.css (макета „Вълчи вот“), без страничната навигация на макета. */
-:root { color-scheme: dark; --base: #14151b; --panel: #1e2029; --fine: #3b3a42; --ink: #f6eee0; --dim: #c7bdad; --accent: #dfc184; --clue: #aebfe2; --red: #9c3935; --silver: #c9b88f; --bg: #0e0f13; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
+:root { color-scheme: dark; --base: #15161c; --panel: #1b202b; --fine: #343743; --ink: #f6eee1; --dim: #c0bbc1; --accent: #e5c88f; --clue: #b7d3ff; --red: #9c3935; --silver: #c9b88f; --bg: #0d0f15; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
 body { font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overscroll-behavior: none; }
@@ -26,7 +26,8 @@ a { color: var(--accent); }
 .hero.compact { height: 170px; }
 .hero.compact h2 { font-size: 32px; }
 .panel { background: var(--panel); border: 1px solid var(--fine); border-radius: 10px; padding: 12px; }
-.fact { border-left: 3px solid var(--clue); background: #1c2230; }
+.fact { border: 1px solid #4d627e; border-left: 3px solid var(--clue); background: #202a3b; }
+.clue-h { color: var(--clue); font-size: 13px; }
 .panel p + p, .panel h3 + p, .panel .pill + h3 { margin-top: 5px; }
 .actions { display: grid; gap: 8px; margin-top: auto; padding-top: 6px; }
 .primary { background: linear-gradient(180deg, #f1d8a1, #c8a05e); border-color: #f1d8a1; color: #21180c; font-weight: 700; text-align: center; }
@@ -74,18 +75,6 @@ label span { font-size: 13px; color: var(--dim); }
 .blk { display: grid; gap: 10px; }
 .blk:empty { display: none; }
 
-/* карта на селото */
-.map { position: relative; height: 330px; margin: 4px 0; border: 1px solid var(--fine); border-radius: 12px; background: radial-gradient(circle at 50% 50%, #262833 0, #17181f 70%); overflow: hidden; }
-.map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.map path { stroke: #4a4752; stroke-width: 1.6; fill: none; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
-.spot { position: absolute; transform: translate(-50%, -50%); width: 31%; min-height: 50px; background: var(--panel); border: 1px solid var(--fine); border-radius: 10px; padding: 5px 6px; display: grid; gap: 1px; text-align: center; font-size: 12.5px; line-height: 1.25; }
-.spot b { font: 700 12px system-ui; color: var(--dim); }
-.spot span { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spot .me { color: var(--accent); }
-.spot .dead { text-decoration: line-through; color: var(--dim); font-weight: 400; }
-.map.has-hi .spot { opacity: .45; }
-.map.has-hi .spot.hi { opacity: 1; border: 2px solid var(--clue); box-shadow: 0 0 16px #aebfe266; }
-.map.has-hi .spot.hi b { color: var(--clue); }
 details summary { cursor: pointer; list-style: none; }
 details summary::-webkit-details-marker { display: none; }
 details[open] summary { margin-bottom: 8px; }
@@ -103,7 +92,6 @@ details[open] summary { margin-bottom: 8px; }
 .vrow.selected { border-color: var(--accent); }
 .vrow .n { color: #ff9c8a; font-size: 13px; letter-spacing: .05em; }
 .vrow .by { font-size: 13px; color: var(--dim); }
-@media (max-width: 360px) { .map { height: 300px; } .spot { font-size: 11.5px; padding: 4px; } }
 
 /* TCG карта: портрет + ивица с име + отбор и умение като текст */
 .card { width: 230px; max-width: 76%; border-radius: 12px; }
@@ -134,3 +122,30 @@ details[open] summary { margin-bottom: 8px; }
 .role-badge:not(.werewolf):not(.villager) { border-color: #6e5a36; color: var(--accent); }
 .vrow .n { color: #ff9c8a; }
 .hero { background: linear-gradient(0deg, var(--base), transparent 90%), url('img/bell-dawn.webp') center/cover; }
+
+/* илюстрованото село */
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.toolbar h3 { font-size: 20px; }
+.toolbar .chip { min-height: 34px; font-size: 13px; }
+.vmap { position: relative; isolation: isolate; overflow: hidden; aspect-ratio: 4/3; border-radius: 10px; border: 1px solid #67604e; background: #242e3b url('img/village-map.webp') center/100% 100% no-repeat; }
+.vmap::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #1318210a, #0c10183d); z-index: -1; }
+.pin { position: absolute; transform: translate(-50%, -50%); width: 27%; min-height: 44px; padding: 4px 3px; background: #111720ed; border: 1px solid #80735c; box-shadow: 0 2px 6px #0008; line-height: 1.12; font-size: clamp(10px, 2.9vw, 12px); text-align: center; display: grid; gap: 1px; z-index: 1; }
+.pin strong { font-size: 1em; }
+.pin small, .spotrow small { display: grid; gap: 0; color: #e5e2e8; font-size: .95em; }
+.pin small span, .spotrow small span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin em, .spotrow em { font-style: normal; font-size: .82em; color: var(--clue); }
+.pin.is-clue, .spotrow.is-clue { border: 2px solid var(--clue); background: #192437; color: #f5f8ff; }
+.pin.picked, .spotrow.picked { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pin .me, .spotrow .me { color: var(--accent); }
+.pin .dead, .spotrow .dead, .vlist .dead { text-decoration: line-through; color: var(--dim); }
+.spotlist { display: grid; gap: 5px; }
+.spotrow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; width: 100%; }
+.spotrow small { grid-column: 1 / -1; color: var(--dim); }
+.details { border: 1px solid var(--fine); background: var(--panel); padding: 9px 10px; border-radius: 8px; }
+.details .badge { font-size: 11px; color: var(--clue); margin-left: 6px; }
+.vlist { display: grid; gap: 2px; margin-top: 4px; }
+.older { display: grid; gap: 2px; }
+.plist { margin: 6px 0 0; padding-left: 22px; display: grid; gap: 4px; }
+.plist .off { opacity: .55; }
+.vrow .by { display: grid; gap: 1px; }
+@media (max-width: 350px) { .pin { font-size: 9.5px; } }

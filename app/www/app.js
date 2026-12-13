@@ -27,7 +27,7 @@ function roleCard(r, v, cls = '') {
   return `<div class="tcard ${cls}"><img src="img/cards/${r}-${v === 'f' ? 'f' : 'm'}.webp" alt=""><div class="tc-text"><div class="tc-name">${esc(roleName(r, v))}</div><div class="tc-fac ${FACTION(r)}">${esc(t('fac.' + FACTION(r)))}</div><p>${esc(t('ab.' + r))}</p></div></div>`;
 }
 const varChips = (cur = myVar()) => `<div class="split">${['m', 'f'].map((v) => `<button class="chip ${cur === v ? 'selected' : ''}" data-var="${v}" aria-pressed="${cur === v}">${esc(t('var.' + v))}</button>`).join('')}</div>`;
-const varPanel = () => `<div class="panel varp"><img src="img/cards/villager-${myVar()}.webp" alt=""><div class="stack"><strong>${esc(t('varTitle'))}</strong><p class="muted small">${esc(t('varHint'))}</p>${varChips()}</div></div>`;
+const varPanel = () => `<div class="panel stack"><strong>${esc(t('varTitle'))}</strong>${varChips()}</div>`;
 
 // ------------------------------------------------------------ състояние
 let S = null; // изглед на стаята
@@ -62,7 +62,7 @@ function leaveLocal() { if (es) es.close(); es = null; S = null; LS.set('code', 
 function setState(v) {
   offset = v.serverNow - Date.now();
   const key = v.phase + ':' + v.round;
-  if (key !== ui.phaseKey) { ui.phaseKey = key; ui.sel = null; ui.build = null; ui.pack = null; ui.q = ''; ui.heal = false; ui.bind = null; ui.total = v.phaseEndsAt ? v.phaseEndsAt - v.serverNow : 0; }
+  if (key !== ui.phaseKey) { ui.phaseKey = key; ui.sel = null; ui.build = null; ui.pack = null; ui.q = ''; ui.heal = false; ui.bind = null; ui.spot = null; ui.total = v.phaseEndsAt ? v.phaseEndsAt - v.serverNow : 0; }
   S = v;
   try { ui.muted = new Set(JSON.parse(LS.get('mute:' + v.code) || '[]')); } catch { ui.muted = new Set(); }
   render();
@@ -111,7 +111,7 @@ function mount(blocks) {
   const cl = $('#chatlog'); if (cl && !ui.chatUp) cl.scrollTop = cl.scrollHeight;
   tick();
 }
-const phaseBar = (label, timer = true) => `<div class="phase"><span>${esc(label)}</span><span class="row"><span class="tm" id="tmr">${timer ? '--:--' : ''}</span><span class="icons">${S ? `<button data-act="players" aria-label="${esc(t('players'))}">${S.players.filter((p) => p.alive).length}</button>` : ''}<button data-act="menu" aria-label="${esc(t('menu'))}">☰</button></span></span></div>${timer ? '<div class="timerbar"><i id="prog" style="width:100%"></i></div>' : ''}`;
+const phaseBar = (label, timer = true) => `<div class="phase"><span>${esc(label)}</span><span class="row"><span class="tm" id="tmr">${timer ? '--:--' : ''}</span><span class="icons">${S ? `<button data-act="players" aria-label="${esc(t('players'))}">${S.players.filter((p) => p.alive).length}</button>` : ''}<button data-act="rules" aria-label="${esc(t('rules'))}">?</button><button data-act="menu" aria-label="${esc(t('menu'))}">☰</button></span></span></div>${timer ? '<div class="timerbar"><i id="prog" style="width:100%"></i></div>' : ''}`;
 const pName = (id) => S.players.find((p) => p.id === id)?.name || '?';
 const choices = (list, { selected = ui.sel, attr = 'pick', locked = false } = {}) => `<div class="choices" role="listbox">${list.map((x) => `<button class="choice row ${selected === x.id ? 'selected' : ''}" data-${attr}="${x.id}" aria-pressed="${selected === x.id}" ${locked ? 'disabled' : ''}>${esc(x.label)}<span aria-hidden="true">${selected === x.id ? '✓' : '○'}</span></button>`).join('')}</div>`;
 const searchBox = (n) => (n > 8 ? `<input class="input" type="search" id="q" placeholder="${esc(t('search'))}" aria-label="${esc(t('search'))}" value="${esc(ui.q || '')}">` : '');
@@ -213,11 +213,13 @@ function lobbyView() {
     ['ph', phaseBar(t('privateRoom'), false)],
     ['h', `<h2>${esc(t('friends'))}</h2>`],
     ['code', `<div class="panel"><p class="muted">${esc(t('roomCode'))}</p><div class="row"><div class="code">${esc(S.code)}</div><button data-act="share">${esc(t('share'))}</button></div><p class="muted">${esc(t('capacity', { n, min: S.minPlayers, max: S.maxPlayers }))} · ${esc(t('wolvesN', { n: S.wolves }))}</p></div>`],
-    ['names', `<div class="panel"><div class="names">${S.players.map((p) => `<span class="${p.connected ? '' : 'off'}">${esc(p.name)}${p.id === S.me.id ? ' ' + esc(t('you')) : ''}${p.isHost ? ' ★' : ''}</span>`).join('')}</div></div>`],
+    ['names', `<div class="panel"><strong>${esc(t('players'))}</strong><ol class="plist">${S.players.map((p) => `<li class="${p.connected ? '' : 'off'}">${esc(p.name)}${p.id === S.me.id ? ' ' + esc(t('you')) : ''}${p.isHost ? ' ★' : ''}${p.connected ? '' : ' · ⚠'}</li>`).join('')}</ol></div>`],
+    ['chat', `<strong>${esc(t('lobbyChat'))}</strong>${chatLog(S.chat, t('lobbyNoMsgs'))}`],
+    ['say', sayBox()],
     ['lineup', lineupPanel()],
     ['v', `<div class="panel row"><span>${esc(t('varTitle'))}</span>${varChips(S.me.variant)}</div>`],
     ['timers', `<div class="panel stack"><strong>${esc(t('timers'))}</strong><div class="row"><span>${esc(t('tNight'))}</span>${chips('night', [35, 45, 55])}</div><div class="row"><span>${esc(t('tDiscuss'))}</span>${chips('discuss', [60, 90, 120])}</div><div class="row"><span>${esc(t('tVote'))}</span>${chips('vote', [25, 35, 40])}</div></div>`],
-    ['actions', `${host ? `<button class="primary" data-act="start" ${n < S.minPlayers ? 'disabled' : ''}>${esc(t('start'))}</button>${n < S.minPlayers ? `<p class="foot-note">${esc(t('needN', { n: S.minPlayers }))}</p>` : ''}` : `<div class="done">${esc(t('waitHost'))}</div>`}<button class="secondary" data-act="exit">${esc(t('leaveRoom'))}</button>`],
+    ['actions', `${host ? `<button class="primary" data-act="start" ${n < S.minPlayers ? 'disabled' : ''}>${esc(t('start'))}</button>${n < S.minPlayers ? `<p class="foot-note">${esc(t('needN', { n: S.minPlayers }))}</p>` : ''}` : `<div class="done">${esc(t('waitHost'))}</div>`}<button class="secondary" data-act="rules">📖 ${esc(t('rules'))}</button><button class="secondary" data-act="exit">${esc(t('leaveRoom'))}</button>`],
   ];
 }
 
@@ -235,24 +237,31 @@ function rolesView() {
   ];
 }
 
-// ---------- карта на селото: местата са на постоянни позиции, подсказката свети
-const SPOTS = { chapel: [50, 9], mill: [17, 22], barn: [83, 22], well: [27, 50], market: [73, 50], inn: [17, 80], smithy: [50, 90], bridge: [83, 80] };
-const ICON = { mill: '🌾', well: '🪣', inn: '🍺', smithy: '⚒️', chapel: '⛪', market: '🧺', bridge: '🌉', barn: '🐄' };
-const ROADS = Object.values(SPOTS).map(([x, y]) => `M50 50 L${x} ${y}`).join(' ');
+// ---------- карта на селото: илюстрация + места като бутони; изглед „Карта/Списък“
+const SPOTS = { mill: [19, 32], chapel: [54, 30], barn: [84, 36], well: [51, 56], inn: [24, 85], bridge: [79, 80] };
+function spotNames(g) {
+  return g.members.map((id) => { const p = S.players.find((q) => q.id === id); return `<span class="${p && !p.alive ? 'dead' : ''}${id === S.me.id ? ' me' : ''}">${esc(pName(id))}</span>`; }).join('');
+}
 function villageMap(groups, hi = []) {
   if (!groups || !groups.length) return '';
-  return `<div class="map ${hi.length ? 'has-hi' : ''}" role="img" aria-label="${esc(t('mapLabel'))}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${ROADS}"/></svg>${groups.map((g) => {
-    const [x, y] = SPOTS[g.place] || [50, 50];
-    const on = hi.includes(g.place);
-    const names = g.members.map((id) => { const p = S.players.find((q) => q.id === id); return `<span class="${p && !p.alive ? 'dead' : ''}${id === S.me.id ? ' me' : ''}">${esc(pName(id))}</span>`; }).join('');
-    return `<div class="spot ${on ? 'hi' : ''}" style="left:${x}%;top:${y}%"><b>${ICON[g.place] || '•'} ${esc(t('place.' + g.place))}</b>${names}</div>`;
-  }).join('')}</div>`;
+  const view = ui.mapView || LS.get('mapView') || 'map';
+  const label = (g) => `${t('place.' + g.place)}: ${g.members.map(pName).join(', ')}${hi.includes(g.place) ? ' · ' + t('onTrail') : ''}`;
+  const sw = `<div class="toolbar"><h3>${esc(t('village'))}</h3><div class="chips"><button class="chip ${view === 'map' ? 'selected' : ''}" data-mapview="map" aria-pressed="${view === 'map'}">${esc(t('viewMap'))}</button><button class="chip ${view === 'list' ? 'selected' : ''}" data-mapview="list" aria-pressed="${view === 'list'}">${esc(t('viewList'))}</button></div></div>`;
+  const btn = (g, cls, style = '') => `<button class="${cls} ${hi.includes(g.place) ? 'is-clue' : ''} ${ui.spot === g.place ? 'picked' : ''}" ${style} data-spot="${g.place}" aria-pressed="${ui.spot === g.place}" aria-label="${esc(label(g))}"><strong>${esc(t('place.' + g.place))}</strong>${hi.includes(g.place) ? `<em>${esc(t('onTrail'))}</em>` : ''}<small>${spotNames(g)}</small></button>`;
+  const body = view === 'list'
+    ? `<div class="spotlist">${groups.map((g) => btn(g, 'spotrow')).join('')}</div>`
+    : `<div class="vmap">${groups.map((g) => { const [x, y] = SPOTS[g.place] || [50, 50]; return btn(g, 'pin', `style="left:${x}%;top:${y}%"`); }).join('')}</div>`;
+  const pg = groups.find((g) => g.place === ui.spot);
+  const det = pg ? `<div class="details"><strong>${esc(t('place.' + pg.place))}</strong>${hi.includes(pg.place) ? ` <span class="badge">${esc(t('onTrail'))}</span>` : ''}<div class="vlist">${spotNames(pg)}</div></div>`
+    : `<div class="details muted small">${esc(t('tapPlace'))}</div>`;
+  return sw + body + (view === 'list' ? '' : det);
 }
 const hintPlaces = (tr) => tr.places.map((p) => p.place).filter((p) => p !== tr.ruledOut);
 const hintText = (tr) => {
   if (tr.ruledOut) { const real = tr.places.find((p) => p.place !== tr.ruledOut).place; return t('hintSure', { place: t('at.' + real) }); }
   return t('hint', { place1: t('at.' + tr.places[0].place), place2: t('at.' + tr.places[1].place) });
 };
+const cluePanel = (tr) => `<div class="panel fact"><strong class="clue-h">${esc(t('clueN', { n: tr.round }))}</strong><p>${esc(hintText(tr))}</p></div>`;
 
 // ---------- чат
 const colorOf = (id) => `hsl(${[...id].reduce((a, c) => a + c.charCodeAt(0), 0) * 47 % 360} 70% 72%)`;
@@ -325,7 +334,8 @@ function dawnView() {
     ['ph', phaseBar(t('dawnN', { n: d.round }))],
     ['hero', `<div class="hero compact"><h2>${esc(title)}</h2></div>`],
     ['deaths', d.deaths.map(deathLine).join('') + (d.saved ? `<p class="center muted">🛡 ${esc(t('savedNight'))}</p>` : '')],
-    ['tr', tr ? `<div class="panel fact"><strong>${esc(t('hintTitle'))}</strong><p class="muted">${esc(hintText(tr))}</p></div>${villageMap(S.groups, hintPlaces(tr))}` : ''],
+    ['tr', tr ? cluePanel(tr) : ''],
+    ['map', tr ? villageMap(S.groups, hintPlaces(tr)) : ''],
     ['actions', `<p class="foot-note">${esc(t('toBoard'))} …</p>`],
   ];
 }
@@ -346,7 +356,7 @@ function tieView() {
   opts.push({ id: 'skip', label: t('nobodyOut') });
   return [
     ['ph', phaseBar(t('bellTurn'))],
-    ['h', `<h2>${esc(T.mine ? t('tieQ') : t('tieWait'))}</h2><p class="muted">${esc(t('tieList', { names: T.cands.map(pName).join(', ') }))}</p>`],
+    ['h', `<h2>${esc(T.mine ? t('tieQ') : t('tieWait'))}</h2><p class="muted">${esc(t('tieList', { names: '' }))}</p><div class="vlist">${T.cands.map((id) => `<span>${esc(pName(id))}</span>`).join('')}</div>`],
     ['list', T.mine ? choices(opts) : ''],
     ['actions', T.mine ? `<button class="primary" data-act="tiebreak" ${ui.sel ? '' : 'disabled'}>${esc(t('confirm'))}</button>` : `<p class="foot-note">…</p>`],
   ];
@@ -355,7 +365,7 @@ function hintsBlock() {
   const last = S.trails.at(-1);
   if (!last) return '';
   const older = S.trails.slice(0, -1).reverse().map((tr) => `<p class="muted small">${esc(t('nightN', { n: tr.round }))}: ${esc(hintText(tr))}</p>`).join('');
-  return `<details class="panel fact" ${ui.mapOpen ? 'open' : ''} id="hints"><summary><strong>${esc(t('hintTitle'))}</strong> <span class="muted">${esc(hintText(last))}</span></summary>${villageMap(S.groups, hintPlaces(last))}${older}</details>`;
+  return `${cluePanel(last)}${older ? `<div class="older">${older}</div>` : ''}<button class="secondary" data-act="toggleMap" aria-expanded="${!!ui.mapOpen}">🗺 ${esc(ui.mapOpen ? t('hideMap') : t('showMap'))}</button>${ui.mapOpen ? villageMap(S.groups, hintPlaces(last)) : ''}`;
 }
 function boardView() {
   const al = S.players.filter((p) => p.alive);
@@ -378,7 +388,7 @@ function voteRows(votes, { pickable = false, mine = null, also = [] } = {}) {
   return `<div class="votes">${rows.map((r) => {
     const vs = by[r.id] || [];
     const can = pickable && !mine && !r.self;
-    return `<button class="vrow ${cur === r.id ? 'selected' : ''}" ${can ? `data-pick="${r.id}"` : 'disabled'} aria-pressed="${cur === r.id}"><span class="row"><b>${esc(r.name)}</b><span class="n">${vs.length ? '●'.repeat(Math.min(vs.length, 8)) + ' ' + vs.length : ''}</span></span>${vs.length ? `<span class="by">← ${vs.map((v) => esc(pName(v))).join(', ')}</span>` : ''}</button>`;
+    return `<button class="vrow ${cur === r.id ? 'selected' : ''}" ${can ? `data-pick="${r.id}"` : 'disabled'} aria-pressed="${cur === r.id}"><span class="row"><b>${esc(r.name)}</b><span class="n">${vs.length ? '●'.repeat(Math.min(vs.length, 8)) + ' ' + vs.length : ''}</span></span>${vs.length ? `<span class="by">${vs.map((v) => `<span>← ${esc(pName(v))}</span>`).join('')}</span>` : ''}</button>`;
   }).join('')}</div>`;
 }
 function voteView() {
@@ -474,6 +484,8 @@ document.addEventListener('click', async (e) => {
   if ((el = g('[data-reply]'))) { await act('reply', { arg: el.dataset.reply, kind: el.dataset.kind }); return; }
   if ((el = g('[data-set]')) && S && S.me.isHost) { const k = el.dataset.set; act('settings', { settings: { [k]: k === 'special' ? el.dataset.val === '1' : Number(el.dataset.val) } }); return; }
   if ((el = g('[data-var]'))) { LS.set('var', el.dataset.var); if (S && S.phase === 'lobby') act('variant', { variant: el.dataset.var }); if (el.closest('.sheet')) deckSheet(); return render(); }
+  if ((el = g('[data-spot]'))) { ui.spot = ui.spot === el.dataset.spot ? null : el.dataset.spot; return render(); }
+  if ((el = g('[data-mapview]'))) { ui.mapView = el.dataset.mapview; LS.set('mapView', ui.mapView); return render(); }
   if ((el = g('[data-bind]')) && !el.disabled) { const id = el.dataset.bind; const b = ui.bind || (ui.bind = []); const i = b.indexOf(id); if (i >= 0) b.splice(i, 1); else { b.push(id); if (b.length > 2) b.shift(); } return render(); }
   if ((el = g('[data-card]'))) { const [r, v] = el.dataset.card.split('|'); openSheet(`${roleCard(r, v, 'big')}<button class="secondary" data-act="close">${esc(t('close'))}</button>`); return; }
   if ((el = g('[data-mute]'))) { const id = el.dataset.mute; ui.muted.has(id) ? ui.muted.delete(id) : ui.muted.add(id); LS.set('mute:' + S.code, JSON.stringify([...ui.muted])); playersSheet(); return render(); }
@@ -510,6 +522,7 @@ document.addEventListener('click', async (e) => {
     case 'again': { const ql = S?.lang || lang; leaveLocal(); joinQueue(ql); break; }
     case 'menu': menuSheet(); break;
     case 'deck': deckSheet(); break;
+    case 'toggleMap': ui.mapOpen = !ui.mapOpen; render(); break;
     case 'guard': if (ui.sel) act('guard', { target: ui.sel }); break;
     case 'heal': ui.heal = !ui.heal; render(); break;
     case 'potion': act('potion', { heal: !!ui.heal, poison: ui.sel && ui.sel !== 'none' ? ui.sel : null }); break;

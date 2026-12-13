@@ -61,6 +61,9 @@ async function toNight(g, special = false) {
   // --- 4 души: на първото разсъмване всички са живи; следата показва двама, единият е извършителят
   {
     const g = await privateRoom(4);
+    await g.cs[1].must('chat', { text: 'здрасти от лобито' });
+    await sleep(200);
+    assert.equal(g.cs[0].state.chat[0].text, 'здрасти от лобито', 'chat works in the lobby');
     await toNight(g);
     const [wolf] = g.byRole('werewolf');
     const vs = g.byRole('villager');
@@ -84,6 +87,7 @@ async function toNight(g, special = false) {
     // --- чат: живите пишат, празно се отказва, отпадналият не може
     await waitFor(() => g.phase() === 'discuss', 4000, 'discuss');
     await villager.must('chat', { text: '  Мисля, че е   Kur  ' });
+    assert.equal(villager.state.chat.filter((m) => m.text === 'здрасти от лобито').length, 0, 'lobby chat cleared at start');
     assert.equal((await vs[1].act('chat', { text: '   ' })).body.error, 'emptyMsg');
     assert.equal((await villager.act('chat', { text: 'пак' })).body.error, 'tooFast');
     assert.equal((await victim.act('chat', { text: 'аз съм жив' })).body.error, 'deadCantPost');
@@ -190,8 +194,9 @@ async function toNight(g, special = false) {
     assert.equal((await post('/api/join', { token: tok(), name: 'X', code: g.code })).body.error, 'full');
     await toNight(g);
     assert.equal(g.byRole('werewolf').length, 4, '16 → 4 Върколака');
-    assert.equal(g.room.groups.length, 8, '16 живи → 8 места по двама');
-    console.log('ok: 16 души — 17-ият е отказан, 4 Върколака, 8 места по двама');
+    assert.equal(g.room.groups.length, 6, '16 живи → 6-те места на селото');
+    assert.deepEqual(g.room.groups.map((x) => x.members.length).sort(), [2, 2, 3, 3, 3, 3]);
+    console.log('ok: 16 души — 17-ият е отказан, 4 Върколака, 6 места по 2–3');
   }
 
   // --- опашка: 8 непознати потвърждават → само една партия, всеки вижда своята карта

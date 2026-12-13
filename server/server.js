@@ -21,7 +21,7 @@ const T = {
 };
 const QUICK_MIN = 8; // бърза игра: започва при 8 в опашката…
 const QUICK_MAX = 16; // …и изчаква кратко да се съберат до 16
-const PLACES = ['mill', 'well', 'inn', 'smithy', 'chapel', 'market', 'bridge', 'barn']; // до 8 места (16 души = 8 двойки)
+const PLACES = ['mill', 'chapel', 'barn', 'well', 'inn', 'bridge']; // шестте места от илюстрованото село
 const PACK_REACTIONS = ['agree', 'other', 'mine', 'unsure', 'wait'];
 const LANGS = ['bg', 'en'];
 // Специални роли за селото — включват се по ред според броя играчи (винаги остават поне 2 обикновени Жители).
@@ -146,6 +146,7 @@ function onTimeout(room) {
 function startGame(room) {
   const n = room.players.length;
   const roles = R.shuffle(roleList(n, room.settings.special !== false));
+  room.chat = []; // чатът от лобито не се пренася в партията
   room.players.forEach((p, i) => { p.role = roles[i]; p.alive = true; });
   room.ready = new Set();
   setPhase(room, 'roles', T.roles);
@@ -153,7 +154,11 @@ function startGame(room) {
 
 function startNight(room) {
   room.round += 1;
-  const groups = R.places(alive(room).map((p) => p.id));
+  let groups = R.places(alive(room).map((p) => p.id));
+  if (groups.length > PLACES.length) { // при много живи: събираме ги в шестте места (по 2–3 души)
+    const all = groups.flat(); groups = PLACES.map(() => []);
+    all.forEach((id, i) => groups[i % PLACES.length].push(id));
+  }
   const names = R.shuffle(PLACES); // местата се разбъркват наново всяка нощ
   room.groups = groups.map((members, i) => ({ place: names[i], members }));
   room.night = { actorVotes: {}, targetVotes: {}, first: false, hit: null, guard: null, potion: null, bind: null }; // глутницата убива още от първата нощ
@@ -369,11 +374,11 @@ function viewFor(room, me) {
     })),
     trails: room.trails, voteHistory: room.voteHistory, dawn: room.dawn, result: room.result, winner: room.winner,
   };
+  v.chat = room.chat; // в лобито също
   if (inGame) {
     v.groups = room.groups;
     v.args = room.args;
     v.used = room.used[me.id] || {};
-    v.chat = room.chat;
   }
   if (inGame) {
     const L = room.powers.lovers;
@@ -552,7 +557,7 @@ function act(room, me, a) {
         if (room.packChat.length > 60) room.packChat.shift();
       } else {
         const day = ['dawn', 'discuss', 'vote', 'result'].includes(room.phase);
-        if (!(day && me.alive) && room.phase !== 'end') fail(me.alive ? 'notNow' : 'deadCantPost');
+        if (!(day && me.alive) && !['end', 'lobby'].includes(room.phase)) fail(me.alive ? 'notNow' : 'deadCantPost');
         room.chat.push({ id: newId(), by: me.id, text, round: room.round, t: Date.now() });
         if (room.chat.length > 200) room.chat.shift();
       }

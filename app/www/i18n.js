@@ -458,7 +458,7 @@ Object.assign(window.I18N.en, {
 
 // Роли и TCG карти (вариант Мъж/Жена). Уменията са според правилата на онлайн играта.
 Object.assign(window.I18N.bg, {
-  'role.werewolf.m': 'Звяр от глутницата', 'role.werewolf.f': 'Звяр от глутницата',
+  'role.werewolf.m': 'Върколак', 'role.werewolf.f': 'Върколачка',
   'role.villager.m': 'Жител', 'role.villager.f': 'Жителка',
   'role.oracle.m': 'Четец на следи', 'role.oracle.f': 'Четачка на следи',
   'role.warden.m': 'Нощен страж', 'role.warden.f': 'Нощна стражарка',
@@ -493,10 +493,10 @@ Object.assign(window.I18N.bg, {
   potions: 'Лечебна {heal} · Отровна {poison}', charmOn: '🧿 Амулетът ти е цял.', charmOff: '🧿 Амулетът ти вече е използван.',
   powerReady: 'Силата ти още е налична.', powerUsed: 'Силата ти вече е използвана.',
   'err.sameGuard': 'Не можеш да пазиш същия като миналата нощ.', 'err.noPotion': 'Тази отвара не е налична.', 'err.noClue': 'Няма подсказка за проверка.',
-  werewolf: 'Звяр от глутницата', villager: 'Жител',
+  werewolf: 'Върколак', villager: 'Жител',
 });
 Object.assign(window.I18N.en, {
-  'role.werewolf.m': 'Pack Beast', 'role.werewolf.f': 'Pack Beast',
+  'role.werewolf.m': 'Werewolf', 'role.werewolf.f': 'Werewolf',
   'role.villager.m': 'Villager', 'role.villager.f': 'Villager',
   'role.oracle.m': 'Trail Reader', 'role.oracle.f': 'Trail Reader',
   'role.warden.m': 'Night Warden', 'role.warden.f': 'Night Warden',
@@ -531,9 +531,25 @@ Object.assign(window.I18N.en, {
   potions: 'Healing {heal} · Poison {poison}', charmOn: '🧿 Your charm is intact.', charmOff: '🧿 Your charm has been used.',
   powerReady: 'Your power is still available.', powerUsed: 'Your power has been used.',
   'err.sameGuard': 'You cannot protect the same player as last night.', 'err.noPotion': 'That potion is not available.', 'err.noClue': 'There is no clue to check.',
-  werewolf: 'Pack Beast', villager: 'Villager',
+  werewolf: 'Werewolf', villager: 'Villager',
 });
 // Правилата с ролите
-window.I18N.bg.rulesHtml += '<p><b>Роли.</b> Освен Жители и Зверове в партията има специални роли според броя играчи — виж „Всички карти“. Всеки вижда само своята карта.</p>';
-window.I18N.en.rulesHtml += '<p><b>Roles.</b> Besides Villagers and Beasts, special roles join depending on the player count — see “All cards”. Everyone sees only their own card.</p>';
-window.I18N.bg.wolvesN = 'Зверове: {n}'; window.I18N.en.wolvesN = 'Beasts: {n}';
+
+// Карта на селото (илюстрация), пол, правила, чат в лобито
+Object.assign(window.I18N.bg, {
+  'role.werewolf.m': 'Върколак', 'role.werewolf.f': 'Върколачка', werewolf: 'Върколак', wolvesN: 'Върколаци: {n}',
+  varTitle: 'Пол', 'var.m': 'Мъж', 'var.f': 'Жена',
+  onTrail: 'По следата', village: 'Селото', viewMap: 'Карта', viewList: 'Списък', tapPlace: 'Натисни място, за да видиш кой е бил там.',
+  clueN: '🔎 Следа · Нощ {n}', showMap: 'Покажи картата', hideMap: 'Скрий картата',
+  lobbyChat: 'Чат', lobbyNoMsgs: 'Пишете си, докато чакате домакина.',
+  'place.chapel': 'Параклисът', 'at.chapel': 'Параклиса', 'place.inn': 'Ханът', 'at.inn': 'Хана',
+});
+Object.assign(window.I18N.en, {
+  'role.werewolf.m': 'Werewolf', 'role.werewolf.f': 'Werewolf', werewolf: 'Werewolf', wolvesN: 'Werewolves: {n}',
+  varTitle: 'Gender', 'var.m': 'Male', 'var.f': 'Female',
+  onTrail: 'On the trail', village: 'The village', viewMap: 'Map', viewList: 'List', tapPlace: 'Tap a place to see who was there.',
+  clueN: '🔎 Clue · Night {n}', showMap: 'Show the map', hideMap: 'Hide the map',
+  lobbyChat: 'Chat', lobbyNoMsgs: 'Chat while you wait for the host.',
+});
+window.I18N.bg.rulesHtml += '<p><b>Роли.</b> Освен Жители и Върколаци в партията има специални роли според броя играчи — виж „Всички карти“. Всеки вижда само своята карта.</p>';
+window.I18N.en.rulesHtml += '<p><b>Roles.</b> Besides Villagers and Werewolves, special roles join depending on the player count — see “All cards”. Everyone sees only their own card.</p>';
