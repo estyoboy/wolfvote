@@ -29,7 +29,7 @@ const myFrame = () => { const f = LS.get('frame') || 'gold'; const lv = levelOf(
 // Записва резултата веднъж за всяка завършена партия.
 function recordResult() {
   if (!S || S.phase !== 'end' || !S.winner || !S.me.role) return;
-  const key = S.code + ':' + S.round;
+  const key = S.code + ':' + (S.gameNo || 0) + ':' + S.round;
   const P = prof();
   if (P.seen.includes(key)) return;
   const won = (S.winner === 'pack') === (S.me.role === 'werewolf');

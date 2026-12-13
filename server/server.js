@@ -152,6 +152,7 @@ function onTimeout(room) {
 function startGame(room) {
   const n = room.players.length;
   const roles = R.shuffle(roleList(n, room.settings.special !== false));
+  room.gameNo = (room.gameNo || 0) + 1; // номер на партията в стаята (за статистиката при реванш)
   room.chat = []; // чатът от лобито не се пренася в партията
   room.players.forEach((p, i) => { p.role = roles[i]; p.alive = true; });
   room.ready = new Set();
@@ -373,7 +374,7 @@ function viewFor(room, me) {
   const ended = room.phase === 'end' || room.phase === 'closed';
   const wolf = me.role === 'werewolf';
   const v = {
-    serverNow: Date.now(), code: room.code, isPublic: room.isPublic, lang: room.lang, tutorial: !!room.tutorial,
+    serverNow: Date.now(), code: room.code, isPublic: room.isPublic, lang: room.lang, tutorial: !!room.tutorial, gameNo: room.gameNo || 0,
     phase: room.phase, phaseEndsAt: room.phaseEndsAt, round: room.round, settings: room.settings,
     minPlayers: R.MIN_PLAYERS, maxPlayers: R.MAX_PLAYERS, wolves: R.wolfCount(Math.max(room.players.length, R.MIN_PLAYERS)),
     me: { id: me.id, name: me.name, alive: me.alive, isHost: room.hostId === me.id, role: inGame ? me.role : null, ready: room.ready.has(me.id), variant: me.variant || 'm' },
