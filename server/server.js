@@ -75,7 +75,8 @@ function resetGame(room) {
   room.groups = null; // местата за текущата нощ: [{place, members:[id]}]
   room.night = null;
   room.trails = []; // архив на следите
-  room.args = []; // всички аргументи по рундове
+  room.args = []; // всички аргументи по рундове (стар режим, не се ползва в интерфейса)
+  room.chat = []; // публичен чат през деня
   room.used = {}; // кой какво е използвал в текущото обсъждане
   room.packChat = [];
   room.votes = {};
@@ -139,7 +140,7 @@ function startNight(room) {
   const groups = R.places(alive(room).map((p) => p.id));
   const names = R.shuffle(PLACES); // местата се разбъркват наново всяка нощ
   room.groups = groups.map((members, i) => ({ place: names[i], members }));
-  room.night = { actorVotes: {}, targetVotes: {}, first: room.round === 1 };
+  room.night = { actorVotes: {}, targetVotes: {}, first: false }; // глутницата убива още от първата нощ
   room.packChat = [];
   room.ready = new Set();
   setPhase(room, 'night', room.settings.night);
@@ -268,6 +269,7 @@ function viewFor(room, me) {
     v.groups = room.groups;
     v.args = room.args;
     v.used = room.used[me.id] || {};
+    v.chat = room.chat;
   }
   if (room.phase === 'night') {
     if (wolf && me.alive) {
@@ -283,7 +285,8 @@ function viewFor(room, me) {
   }
   if (room.phase === 'vote') {
     v.myVote = room.votes[me.id] || null;
-    v.voteProgress = { done: alive(room).filter((p) => room.votes[p.id]).length, total: alive(room).length }; // без имена
+    v.voteProgress = { done: alive(room).filter((p) => room.votes[p.id]).length, total: alive(room).length };
+    v.votes = room.votes; // гласовете се виждат на живо: кой за кого
   }
   return v;
 }
@@ -346,6 +349,23 @@ function act(room, me, a) {
         n.targetVotes[me.id] = p.id;
       }
       if (nightDone(room)) { broadcast(room); setTimeout(() => closePhase(room, 'night', resolveNight), 1200); return; }
+      break;
+    }
+    case 'chat': { // свободен чат: през деня живите; нощем само глутницата помежду си
+      const text = String(a.text || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (!text) fail('emptyMsg');
+      if (Date.now() - (me.lastChat || 0) < 600) fail('tooFast');
+      if (room.phase === 'night') {
+        if (!me.alive || me.role !== 'werewolf') fail('notNow');
+        room.packChat.push({ by: me.id, text, t: Date.now() });
+        if (room.packChat.length > 60) room.packChat.shift();
+      } else {
+        const day = ['dawn', 'discuss', 'vote', 'result'].includes(room.phase);
+        if (!(day && me.alive) && room.phase !== 'end') fail(me.alive ? 'notNow' : 'deadCantPost');
+        room.chat.push({ id: newId(), by: me.id, text, round: room.round, t: Date.now() });
+        if (room.chat.length > 200) room.chat.shift();
+      }
+      me.lastChat = Date.now();
       break;
     }
     case 'react': { // готови реакции в глутницата — без свободен текст

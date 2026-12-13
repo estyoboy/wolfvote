@@ -405,3 +405,53 @@ window.I18N = {
   "at.barn": "Barn"
  }
 };
+
+// Опростена версия: чат, карта, гласове на живо
+Object.assign(window.I18N.bg, {
+  hint: 'Вълкът е бил при {place1} или при {place2}.',
+  hintTitle: '🔎 Подсказка',
+  mapLabel: 'Карта на селото: кой къде е тази нощ',
+  chatPh: 'Пиши тук…',
+  send: 'Прати',
+  noMsgs: 'Още няма съобщения. Кого подозирате?',
+  sleepsText: 'Затвори очи. Вълците избират жертва.',
+  whereTonight: 'Кой къде е тази нощ:',
+  pickVictim: 'Кого ще нападнете?',
+  actorHint: 'Неговото място ще светне в подсказката.',
+  packChat: 'Чат на глутницата',
+  confirmVictim: 'Потвърди жертвата',
+  killed: '{name} беше нападнат(а) през нощта.',
+  noKill: 'Тази нощ никой не загина.',
+  votedOut: 'Селото изгони {name}',
+  ballotHint: 'Под всяко име се вижда кой е гласувал за него.',
+  toBoard: 'Към обсъждането',
+  watchText: 'Можеш да гледаш и четеш чата, но не и да пишеш.',
+  discuss: 'Обсъждане',
+  'err.emptyMsg': 'Напиши съобщение.',
+  'err.tooFast': 'Малко по-бавно.',
+  rulesHtml: '<p><b>Нощ.</b> Всеки е на място в селото. Вълците избират кого да нападнат.</p><p><b>Сутрин.</b> Разбирате кой е нападнат и получавате подсказка: на картата светват две места — вълкът е бил на едно от тях.</p><p><b>Обсъждане.</b> Пишете в чата, спорете, обвинявайте.</p><p><b>Вот.</b> Гласувай за играч или „Пропускам“. Под всяко име се вижда кой е гласувал за него. Отпада този с най-много гласове; при равенство — никой.</p><p><b>Край.</b> Селото печели, щом няма вълци. Вълците печелят, щом са поне колкото жителите.</p>',
+});
+Object.assign(window.I18N.en, {
+  hint: 'The wolf was at the {place1} or at the {place2}.',
+  hintTitle: '🔎 Clue',
+  mapLabel: 'Village map: who is where tonight',
+  chatPh: 'Type here…',
+  send: 'Send',
+  noMsgs: 'No messages yet. Who do you suspect?',
+  sleepsText: 'Close your eyes. The wolves choose a victim.',
+  whereTonight: 'Who is where tonight:',
+  pickVictim: 'Who will you attack?',
+  actorHint: 'Their place will light up in the clue.',
+  packChat: 'Pack chat',
+  confirmVictim: 'Confirm the victim',
+  killed: '{name} was attacked in the night.',
+  noKill: 'No one died tonight.',
+  votedOut: 'The village voted out {name}',
+  ballotHint: 'Under each name you can see who voted for them.',
+  toBoard: 'To the discussion',
+  watchText: 'You can watch and read the chat, but not write.',
+  discuss: 'Discussion',
+  'err.emptyMsg': 'Type a message.',
+  'err.tooFast': 'A bit slower.',
+  rulesHtml: '<p><b>Night.</b> Everyone is at a place in the village. The wolves choose whom to attack.</p><p><b>Morning.</b> You learn who was attacked and get a clue: two places light up on the map — the wolf was at one of them.</p><p><b>Discussion.</b> Chat, argue, accuse.</p><p><b>Vote.</b> Vote for a player or abstain. Under each name you see who voted for them. Most votes is out; on a tie, no one.</p><p><b>End.</b> The village wins when no wolf remains. The wolves win once they match the villagers.</p>',
+});

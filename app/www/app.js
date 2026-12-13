@@ -99,6 +99,7 @@ function mount(blocks) {
   } else {
     for (const [k, h] of blocks) { if (mounted.cache.get(k) === h) continue; mounted.cache.set(k, h); const b = el.querySelector(`[data-b="${k}"]`); if (b) b.innerHTML = h; }
   }
+  const cl = $('#chatlog'); if (cl && !ui.chatUp) cl.scrollTop = cl.scrollHeight;
   tick();
 }
 const phaseBar = (label, timer = true) => `<div class="phase"><span>${esc(label)}</span><span class="row"><span class="tm" id="tmr">${timer ? '--:--' : ''}</span><span class="icons">${S ? `<button data-act="players" aria-label="${esc(t('players'))}">${S.players.filter((p) => p.alive).length}</button>` : ''}<button data-act="menu" aria-label="${esc(t('menu'))}">☰</button></span></span></div>${timer ? '<div class="timerbar"><i id="prog" style="width:100%"></i></div>' : ''}`;
@@ -176,7 +177,7 @@ function roomView() {
   if (ph === 'result') return resultView();
   if (!S.me.alive) return watchView();
   if (ph === 'night') return S.me.role === 'werewolf' ? packView() : nightView();
-  if (ph === 'discuss') return ui.build ? buildView() : boardView();
+  if (ph === 'discuss') return boardView();
   if (ph === 'vote') return voteView();
   return [['x', '']];
 }
@@ -208,14 +209,35 @@ function rolesView() {
   ];
 }
 
-function placesGrid(groups, mark) {
-  return `<div class="grid">${groups.map((g) => `<div class="panel"><h3>${esc(t('place.' + g.place))}</h3><p class="muted">${g.members.map((id) => { const p = S.players.find((x) => x.id === id); const dead = p && !p.alive; return `<span class="${dead ? 'dead' : ''}">${esc(pName(id))}${mark && dead ? ' †' : ''}</span>`; }).join(', ')}</p></div>`).join('')}</div>`;
+// ---------- карта на селото: местата са на постоянни позиции, подсказката свети
+const SPOTS = { chapel: [50, 9], mill: [17, 22], barn: [83, 22], well: [27, 50], market: [73, 50], inn: [17, 80], smithy: [50, 90], bridge: [83, 80] };
+const ICON = { mill: '🌾', well: '🪣', inn: '🍺', smithy: '⚒️', chapel: '⛪', market: '🧺', bridge: '🌉', barn: '🐄' };
+const ROADS = Object.values(SPOTS).map(([x, y]) => `M50 50 L${x} ${y}`).join(' ');
+function villageMap(groups, hi = []) {
+  if (!groups || !groups.length) return '';
+  return `<div class="map ${hi.length ? 'has-hi' : ''}" role="img" aria-label="${esc(t('mapLabel'))}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${ROADS}"/></svg>${groups.map((g) => {
+    const [x, y] = SPOTS[g.place] || [50, 50];
+    const on = hi.includes(g.place);
+    const names = g.members.map((id) => { const p = S.players.find((q) => q.id === id); return `<span class="${p && !p.alive ? 'dead' : ''}${id === S.me.id ? ' me' : ''}">${esc(pName(id))}</span>`; }).join('');
+    return `<div class="spot ${on ? 'hi' : ''}" style="left:${x}%;top:${y}%"><b>${ICON[g.place] || '•'} ${esc(t('place.' + g.place))}</b>${names}</div>`;
+  }).join('')}</div>`;
 }
+const hintPlaces = (tr) => tr.places.map((p) => p.place);
+const hintText = (tr) => t('hint', { place1: t('at.' + tr.places[0].place), place2: t('at.' + tr.places[1].place) });
+
+// ---------- чат
+const colorOf = (id) => `hsl(${[...id].reduce((a, c) => a + c.charCodeAt(0), 0) * 47 % 360} 70% 72%)`;
+function chatLog(list, empty) {
+  const msgs = (list || []).filter((m) => !ui.muted.has(m.by));
+  return `<div class="chatlog" id="chatlog">${msgs.length ? msgs.map((m) => `<p><b style="color:${colorOf(m.by)}">${esc(pName(m.by))}</b> ${esc(m.text)}</p>`).join('') : `<p class="muted">${esc(empty)}</p>`}</div>`;
+}
+const sayBox = () => `<div class="say"><input class="input" id="msg" maxlength="200" autocomplete="off" placeholder="${esc(t('chatPh'))}" aria-label="${esc(t('chatPh'))}"><button class="primary" data-act="say">${esc(t('send'))}</button></div>`;
+
 function nightView() {
   return [
     ['ph', phaseBar(t('nightN', { n: S.round }))],
-    ['h', `<h2>${esc(t('sleeps'))}</h2><p class="muted">${esc(t('whereTonight'))}</p>`],
-    ['map', placesGrid(S.groups || [])],
+    ['h', `<h2>${esc(t('sleeps'))}</h2><p class="muted">${esc(t('sleepsText'))}</p>`],
+    ['map', villageMap(S.groups)],
     ['actions', `<button class="secondary" data-act="mycard">${esc(t('role'))}</button>`],
   ];
 }
@@ -226,128 +248,90 @@ function packView() {
   const tally = (votes) => { const c = {}; Object.values(votes || {}).forEach((id) => { c[id] = (c[id] || 0) + 1; }); return c; };
   const ac = tally(P.actorVotes); const tc = tally(P.targetVotes);
   const sel = ui.pack || (ui.pack = { actor: null, target: null });
+  if (wolves.length === 1 && !sel.actor) sel.actor = S.me.id; // сам вълк — той е изпълнителят
   const lbl = (p, c) => `${p.name}${p.id === S.me.id ? ' ' + t('you') : ''}${c[p.id] ? ` · ◆${c[p.id]}` : ''}`;
-  const reactions = ['agree', 'other', 'mine', 'unsure', 'wait'];
-  const chat = (P.chat || []).slice(-6).map((m) => `<span>${esc(pName(m.by))}: ${esc(t('r.' + m.key))}</span>`).join('<br>');
-  const doneAll = P.myActor && (P.first || P.myTarget);
+  const doneAll = P.myActor && P.myTarget;
   return [
     ['ph', phaseBar(`${t('nightN', { n: S.round })} · ${t('packNight')}`)],
-    ['h', `<h2>${esc(P.first ? t('bellQ') : t('nightActor'))}</h2><p class="muted">${esc(t('packOnly'))}</p>`],
-    ['actor', choices(wolves.map((p) => ({ id: p.id, label: lbl(p, ac) })), { selected: P.myActor || sel.actor, attr: 'actor', locked: !!P.myActor })],
-    ['target', P.first ? '' : `<h3>${esc(t('nightTarget'))}</h3>${choices(villagers.map((p) => ({ id: p.id, label: lbl(p, tc) })), { selected: P.myTarget || sel.target, attr: 'target', locked: !!P.myTarget })}`],
-    ['react', `<div class="panel stack"><strong>${esc(t('reactions'))}</strong><div class="chips">${reactions.map((k) => `<button class="chip" data-react="${k}">${esc(t('r.' + k))}</button>`).join('')}</div>${chat ? `<p class="muted">${chat}</p>` : ''}</div>`],
-    ['map', placesGrid(S.groups || [])],
-    ['actions', doneAll ? `<div class="done">✓ ${esc(t('recorded'))}</div>` : `<button class="primary" data-act="packGo" ${(P.myActor || sel.actor) && (P.first || P.myTarget || sel.target) ? '' : 'disabled'}>${esc(P.first ? t('confirmActor') : t('confirmTarget'))}</button>`],
+    ['h', `<h2>${esc(t('pickVictim'))}</h2><p class="muted">${esc(t('packOnly'))}</p>`],
+    ['target', choices(villagers.map((p) => ({ id: p.id, label: lbl(p, tc) })), { selected: P.myTarget || sel.target, attr: 'target', locked: !!P.myTarget })],
+    ['actor', wolves.length > 1 ? `<h3>${esc(t('nightActor'))}</h3><p class="muted">${esc(t('actorHint'))}</p>${choices(wolves.map((p) => ({ id: p.id, label: lbl(p, ac) })), { selected: P.myActor || sel.actor, attr: 'actor', locked: !!P.myActor })}` : ''],
+    ['pchat', wolves.length > 1 ? `<h3>${esc(t('packChat'))}</h3>${chatLog(P.chat, t('noMsgs'))}` : ''],
+    ['psay', wolves.length > 1 ? sayBox() : ''],
+    ['map', `<p class="muted">${esc(t('whereTonight'))}</p>${villageMap(S.groups)}`],
+    ['actions', doneAll ? `<div class="done">✓ ${esc(t('recorded'))}</div>` : `<button class="primary" data-act="packGo" ${(P.myActor || sel.actor) && (P.myTarget || sel.target) ? '' : 'disabled'}>${esc(t('confirmVictim'))}</button>`],
   ];
-}
-
-function trailText(tr) { return t('trail', { place1: t('at.' + tr.places[0].place), place2: t('at.' + tr.places[1].place) }); }
-function trailPanel(tr, withPlaces) {
-  const title = tr.bell ? t('bellBroken') : tr.victim ? t('fellRole', { name: tr.victim.name, role: roleName(tr.victim.role) }) : t('noElimination');
-  return `<section class="panel fact"><span class="pill">${esc(t('trailN', { n: String(tr.n).padStart(2, '0'), round: tr.round }))}</span><h3>${esc(title)}</h3><p class="muted">${esc(trailText(tr))}</p></section>${withPlaces ? placesGrid(tr.places, true) : ''}`;
 }
 function dawnView() {
   const d = S.dawn || { deaths: [], trails: [] };
-  const title = d.deaths.length ? t('fell', { name: d.deaths.map((x) => x.name).join(', ') }) : t('noElimination');
-  const trails = S.trails.filter((x) => d.trails.includes(x.n));
+  const title = d.deaths.length ? d.deaths.map((x) => t('killed', { name: x.name })).join(' ') : t('noKill');
+  const tr = S.trails.filter((x) => d.trails.includes(x.n)).at(-1);
   return [
     ['ph', phaseBar(t('dawnN', { n: d.round }))],
     ['hero', `<div class="hero compact"><h2>${esc(title)}</h2></div>`],
-    ['tr', trails.map((x) => trailPanel(x, true)).join('')],
+    ['role', d.deaths.length ? `<p class="center muted">${esc(t('roleIs', { role: roleName(d.deaths[0].role) }))}</p>` : ''],
+    ['tr', tr ? `<div class="panel fact"><strong>${esc(t('hintTitle'))}</strong><p class="muted">${esc(hintText(tr))}</p></div>${villageMap(S.groups, hintPlaces(tr))}` : ''],
     ['actions', `<p class="foot-note">${esc(t('toBoard'))} …</p>`],
   ];
 }
-
-function factsFor(pid) {
-  const out = [];
-  for (const tr of S.trails) {
-    const inside = tr.places.some((pl) => pl.members.includes(pid));
-    if (inside) out.push({ ref: { type: 'in', trail: tr.n }, text: t('citeTrail', { player: pName(pid), trail: String(tr.n).padStart(2, '0') }) });
-    else if (tr.present.includes(pid)) out.push({ ref: { type: 'out', trail: tr.n }, text: t('outsideTrail', { player: pName(pid), trail: String(tr.n).padStart(2, '0') }) });
-  }
-  for (const h of S.voteHistory) for (const v of h.votes) if (v.voter === pid && v.target !== 'skip') out.push({ ref: { type: 'vote', round: h.round, target: v.target }, text: t('citeVote', { player: pName(pid), target: pName(v.target), round: h.round }) });
-  for (const a of S.args) for (const r of a.replies) if (r.by === pid) out.push({ ref: { type: 'reply', arg: a.id, kind: r.kind }, text: `${pName(pid)}: ${t(r.kind)} → ${t(a.stance === 'suspect' ? 'argSuspect' : 'argDefend', { a: pName(a.by), p: pName(a.player) })}` });
-  return out;
-}
-function refText(a) {
-  const r = a.ref; const who = pName(a.player);
-  if (r.type === 'in') return t('citeTrail', { player: who, trail: String(r.trail).padStart(2, '0') });
-  if (r.type === 'out') return t('outsideTrail', { player: who, trail: String(r.trail).padStart(2, '0') });
-  if (r.type === 'vote') return t('citeVote', { player: who, target: pName(r.target), round: r.round });
-  const src = S.args.find((x) => x.id === r.arg);
-  return src ? `${who}: ${t(r.kind)} → ${t(src.stance === 'suspect' ? 'argSuspect' : 'argDefend', { a: pName(src.by), p: pName(src.player) })}` : '';
-}
-function argPanel(a, canReply) {
-  if (ui.muted.has(a.by)) return '';
-  const sup = a.replies.filter((r) => r.kind === 'support' && !ui.muted.has(r.by)).length;
-  const con = a.replies.filter((r) => r.kind === 'contest' && !ui.muted.has(r.by)).length;
-  const mine = a.by === S.me.id;
-  return `<section class="panel arg ${mine ? 'mine' : ''}"><span class="pill">${esc(t('argLabel').toUpperCase())}</span><h3>${esc(t(a.stance === 'suspect' ? 'argSuspect' : 'argDefend', { a: pName(a.by), p: pName(a.player) }))}</h3><p class="muted">${esc(refText(a))}</p>
-    <div class="row"><span class="meta"><span>${esc(t('supportN', { n: sup }))}</span><span>${esc(t('contestN', { n: con }))}</span></span>${canReply && !mine ? `<span class="btns"><button data-reply="${a.id}" data-kind="support">${esc(t('support'))}</button><button data-reply="${a.id}" data-kind="contest">${esc(t('contest'))}</button></span>` : ''}</div></section>`;
+function hintsBlock() {
+  const last = S.trails.at(-1);
+  if (!last) return '';
+  const older = S.trails.slice(0, -1).reverse().map((tr) => `<p class="muted small">${esc(t('nightN', { n: tr.round }))}: ${esc(hintText(tr))}</p>`).join('');
+  return `<details class="panel fact" ${ui.mapOpen ? 'open' : ''} id="hints"><summary><strong>${esc(t('hintTitle'))}</strong> <span class="muted">${esc(hintText(last))}</span></summary>${villageMap(S.groups, hintPlaces(last))}${older}</details>`;
 }
 function boardView() {
   const al = S.players.filter((p) => p.alive);
   const readyN = al.filter((p) => p.ready).length;
-  const cur = S.args.filter((a) => a.round === S.round);
-  const canReply = S.me.alive && !S.used.reply;
   return [
     ['ph', phaseBar(t('discuss'))],
-    ['h', `<h2>${esc(t('investigation'))}</h2>`],
-    ['tr', S.trails.slice().reverse().map((x) => trailPanel(x, false)).join('')],
-    ['args', cur.length ? cur.map((a) => argPanel(a, canReply)).join('') : `<p class="muted">${esc(t('noArgs'))}</p>`],
-    ['actions', `${S.used.arg ? `<div class="done">✓ ${esc(t('argUsed'))}</div>` : `<button class="primary" data-act="build">${esc(t('argument'))}</button>`}
-      <button class="secondary" data-act="ready">${esc(S.me.ready ? t('readyVote') : t('toVote'))} · ${esc(t('readyN', { a: readyN, b: al.length }))}</button>`],
+    ['hints', hintsBlock()],
+    ['chat', chatLog(S.chat, t('noMsgs'))],
+    ['say', sayBox()],
+    ['actions', `<button class="secondary" data-act="ready">${esc(S.me.ready ? t('readyVote') : t('toVote'))} · ${esc(t('readyN', { a: readyN, b: al.length }))}</button>`],
   ];
 }
-function buildView() {
-  const b = ui.build;
-  const al = S.players.filter((p) => p.alive);
-  const stance = `<div class="split"><button class="chip ${b.stance === 'suspect' ? 'selected' : ''}" data-stance="suspect" aria-pressed="${b.stance === 'suspect'}">${esc(t('suspect'))}</button><button class="chip ${b.stance === 'defend' ? 'selected' : ''}" data-stance="defend" aria-pressed="${b.stance === 'defend'}">${esc(t('defend'))}</button></div>`;
-  const people = al.map((p) => ({ id: p.id, label: p.name + (p.id === S.me.id ? ' ' + t('you') : '') })).filter(matchQ);
-  const facts = b.player ? factsFor(b.player) : [];
-  return [
-    ['ph', phaseBar(t('discuss'))],
-    ['h', `<h2>${esc(t(b.stance === 'defend' ? 'defend' : 'suspect'))}</h2>`],
-    ['s1', `<p class="muted">${esc(t('build1'))}</p>${stance}`],
-    ['s2', `<p class="muted">${esc(t('build2'))}</p>${searchBox(al.length)}`],
-    ['s2l', choices(people, { selected: b.player, attr: 'bplayer' })],
-    ['s3', b.player ? `<p class="muted">${esc(t('build3'))}</p>${facts.length ? `<div class="choices">${facts.map((f, i) => `<button class="choice row ${b.fact === i ? 'selected' : ''}" data-fact="${i}" aria-pressed="${b.fact === i}">${esc(f.text)}<span aria-hidden="true">${b.fact === i ? '✓' : '○'}</span></button>`).join('')}</div>` : `<p class="muted">${esc(t('noFacts'))}</p>`}` : ''],
-    ['actions', `<button class="primary" data-act="publish" ${b.stance && b.player && b.fact != null ? '' : 'disabled'}>${esc(t('publish'))}</button><button class="secondary" data-act="unbuild">${esc(t('back'))}</button>`],
-  ];
+// под всяко име: кой е гласувал за него
+function voteRows(votes, { pickable = false, mine = null, also = [] } = {}) {
+  const by = {}; for (const [voter, target] of Object.entries(votes || {})) (by[target] ||= []).push(voter);
+  const rows = S.players.filter((p) => p.alive || also.includes(p.id)).map((p) => ({ id: p.id, name: p.name + (p.id === S.me.id ? ' ' + t('you') : ''), self: p.id === S.me.id }));
+  rows.push({ id: 'skip', name: t('abstain') });
+  const cur = mine || ui.sel;
+  return `<div class="votes">${rows.map((r) => {
+    const vs = by[r.id] || [];
+    const can = pickable && !mine && !r.self;
+    return `<button class="vrow ${cur === r.id ? 'selected' : ''}" ${can ? `data-pick="${r.id}"` : 'disabled'} aria-pressed="${cur === r.id}"><span class="row"><b>${esc(r.name)}</b><span class="n">${vs.length ? '●'.repeat(Math.min(vs.length, 8)) + ' ' + vs.length : ''}</span></span>${vs.length ? `<span class="by">← ${vs.map((v) => esc(pName(v))).join(', ')}</span>` : ''}</button>`;
+  }).join('')}</div>`;
 }
 function voteView() {
-  const opts = S.players.filter((p) => p.alive && p.id !== S.me.id).map((p) => ({ id: p.id, label: p.name })).filter(matchQ);
-  opts.push({ id: 'skip', label: t('abstain') });
   const pr = S.voteProgress || { done: 0, total: 0 };
   return [
     ['ph', phaseBar(t('vote'))],
     ['h', `<h2>${esc(t('whoOut'))}</h2><p class="muted">${esc(t('ballotHint'))}</p>`],
-    ['q', searchBox(opts.length)],
-    ['list', choices(opts, { selected: S.myVote || ui.sel, locked: !!S.myVote })],
+    ['list', voteRows(S.votes, { pickable: true, mine: S.myVote })],
+    ['chat', chatLog(S.chat, t('noMsgs'))],
+    ['say', sayBox()],
     ['actions', `${S.myVote ? `<div class="done">✓ ${esc(t('recorded'))}</div>` : `<button class="primary" data-act="vote" ${ui.sel ? '' : 'disabled'}>${esc(t('confirmVote'))}</button>`}<p class="foot-note">${esc(t('progress', pr))}</p>`],
   ];
 }
 function resultView() {
   const r = S.result || { deaths: [], votes: [] };
-  const skipped = r.votes.filter((v) => v.target === 'skip').length;
-  const title = r.deaths.length ? t('fell', { name: r.deaths.map((x) => x.name).join(', ') }) : (r.tie ? t('tied') + ' ' : '') + t('nobodyOut');
-  const counts = Object.entries(r.counts || {}).sort((a, b) => b[1] - a[1]).map(([id, c]) => `${pName(id)} ${c}`).join(' · ');
+  const title = r.deaths.length ? t('votedOut', { name: r.deaths.map((x) => x.name).join(', ') }) : (r.tie ? t('tied') + ' ' : '') + t('nobodyOut');
+  const votes = Object.fromEntries(r.votes.map((v) => [v.voter, v.target]));
   return [
     ['ph', phaseBar(t('result'))],
-    ['h', `<h2>${esc(title)}</h2>`],
-    ['roles', r.deaths.map((d) => `<div class="panel"><h3>${esc(t('roleIs', { role: roleName(d.role) }))}</h3><p class="muted">${esc(counts)}${skipped ? ' · ' + esc(t('skipped', { n: skipped })) : ''}</p></div>`).join('') || `<div class="panel"><p class="muted">${esc(counts || '—')}${skipped ? ' · ' + esc(t('skipped', { n: skipped })) : ''}</p></div>`],
-    ['votes', `<div class="panel"><h3>${esc(t('publicVotes'))}</h3><p class="muted">${r.votes.map((v) => `${esc(pName(v.voter))} → ${esc(v.target === 'skip' ? t('abstain') : pName(v.target))}`).join(' · ')}</p></div>`],
+    ['h', `<h2>${esc(title)}</h2>${r.deaths.length ? `<p class="muted">${esc(t('roleIs', { role: roleName(r.deaths[0].role) }))}</p>` : ''}`],
+    ['list', voteRows(votes, { also: r.deaths.map((d) => d.id) })],
     ['actions', `<p class="foot-note">${esc(t('nextNight'))}</p>`],
   ];
 }
 function watchView() {
-  const lastVote = S.voteHistory.at(-1);
   return [
     ['ph', phaseBar(t('spectating'))],
     ['h', `<h2>${esc(t('watchTitle'))}</h2><p class="muted">${esc(t('watchText'))}</p>`],
-    ['tr', S.trails.slice().reverse().map((x) => trailPanel(x, false)).join('')],
-    ['args', S.args.filter((a) => a.round === S.round).map((a) => argPanel(a, false)).join('')],
-    ['v', lastVote ? `<div class="panel"><h3>${esc(t('publicVotes'))}</h3><p class="muted">${lastVote.votes.map((v) => `${esc(pName(v.voter))} → ${esc(v.target === 'skip' ? t('abstain') : pName(v.target))}`).join(' · ')}</p></div>` : ''],
+    ['hints', S.phase === 'night' ? villageMap(S.groups) : hintsBlock()],
+    ['list', S.phase === 'vote' ? voteRows(S.votes) : ''],
+    ['chat', chatLog(S.chat, t('noMsgs'))],
   ];
 }
 function endView() {
@@ -359,7 +343,8 @@ function endView() {
     ['ph', phaseBar(t('endTitle'), false)],
     ['hero', `<div class="hero compact"><h2>${esc(t(S.winner === 'village' ? 'villageWin' : 'packWin'))}</h2></div>`],
     ['roles', `<div class="panel"><h3>${esc(t('rolesRevealed'))}</h3><p class="muted">${esc(wolves.join(', '))} · ${esc(t('werewolf'))}</p><div class="names" style="margin-top:6px">${S.players.map((p) => `<span class="${p.alive ? '' : 'dead'}">${esc(p.name)} <span class="role-badge ${p.role}">${esc(roleName(p.role))}</span></span>`).join('')}</div></div>`],
-    ['tr', S.trails.slice().reverse().map((x) => trailPanel(x, false)).join('')],
+    ['chat', chatLog(S.chat, t('noMsgs'))],
+    ['say', sayBox()],
     ['actions', S.isPublic
       ? `<button class="primary" data-act="again">${esc(t('again'))}</button><button class="secondary" data-act="exit">${esc(t('back'))}</button>`
       : `${S.me.isHost ? `<button class="primary" data-act="rematch">${esc(t('rematch'))}</button>` : `<div class="done">${esc(t('waitHost'))}</div>`}<button class="secondary" data-act="exit">${esc(t('back'))}</button>`],
@@ -427,10 +412,8 @@ document.addEventListener('click', async (e) => {
     }
     case 'start': act('start'); break;
     case 'ready': act('ready'); break;
-    case 'packGo': { const P = S.pack || {}; const x = {}; if (!P.myActor && ui.pack.actor) x.actor = ui.pack.actor; if (!P.first && !P.myTarget && ui.pack.target) x.target = ui.pack.target; act('night', x); break; }
-    case 'build': ui.build = { stance: 'suspect', player: null, fact: null }; ui.q = ''; render(); break;
-    case 'unbuild': ui.build = null; render(); break;
-    case 'publish': { const bl = ui.build; const f = factsFor(bl.player)[bl.fact]; if (await act('argue', { stance: bl.stance, player: bl.player, ref: f.ref })) { ui.build = null; render(); } break; }
+    case 'packGo': { const P = S.pack || {}; const x = {}; if (!P.myActor && ui.pack.actor) x.actor = ui.pack.actor; if (!P.myTarget && ui.pack.target) x.target = ui.pack.target; act('night', x); break; }
+    case 'say': { const inp = $('#msg'); const text = (inp?.value || '').trim(); if (!text) return; if (await act('chat', { text })) { inp.value = ''; ui.chatUp = false; inp.focus(); } break; }
     case 'vote': if (ui.sel) act('vote', { target: ui.sel }); break;
     case 'rematch': act('rematch'); break;
     case 'again': { const ql = S?.lang || lang; leaveLocal(); joinQueue(ql); break; }
@@ -451,6 +434,9 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'cd') e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (e.target.id === 'q') { ui.q = e.target.value; render(); }
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'msg') { e.preventDefault(); document.querySelector('[data-act="say"]')?.click(); } });
+document.addEventListener('toggle', (e) => { if (e.target.id === 'hints') ui.mapOpen = e.target.open; }, true);
+document.addEventListener('scroll', (e) => { if (e.target.id === 'chatlog') { const c = e.target; ui.chatUp = c.scrollHeight - c.scrollTop - c.clientHeight > 40; } }, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.id === 'nm' || e.target.id === 'cd')) document.querySelector(e.target.id === 'cd' ? '[data-act="join"]' : '[data-act="create"]')?.click(); });
 
 // --------------------------- тайна карта: показва се само докато се държи (докосване, мишка, Space/Enter)

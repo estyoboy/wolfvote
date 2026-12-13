@@ -62,44 +62,43 @@ async function toNight(g) {
     const g = await privateRoom(4);
     await toNight(g);
     const [wolf] = g.byRole('werewolf');
-    const villager = g.byRole('villager')[0];
+    const vs = g.byRole('villager');
+    const villager = vs[0]; const victim = vs[2];
     await sleep(250);
     assert.ok(wolf.state.pack, 'wolf sees pack panel');
     assert.ok(!villager.state.pack && !villager.last.includes('actorVotes'), 'villager gets no night votes');
-    assert.equal((await wolf.act('night', { target: villager.id() })).status, 400, 'no target on Night 1');
-    await wolf.must('night', { actor: wolf.id() });
+    assert.equal((await villager.act('night', { target: vs[1].id() })).status, 400, 'villager cannot act at night');
+    await wolf.must('night', { actor: wolf.id(), target: victim.id() });
     await waitFor(() => g.phase() === 'dawn', 4000, 'dawn');
     await sleep(200);
     const t = villager.state.trails[0];
     const members = t.places.flatMap((p) => p.members);
     assert.equal(members.length, 2);
     assert.ok(members.includes(wolf.id()), 'actor inside the clue');
-    assert.equal(villager.state.players.filter((p) => p.alive).length, 4);
+    assert.equal(villager.state.players.filter((p) => p.alive).length, 3, 'Night 1 already kills');
+    assert.equal(t.victim.id, victim.id());
     assert.ok(!villager.last.includes('"actor"'), 'actor never sent to clients');
-    console.log('ok: 4 души — Нощ 1 без жертва, следа от 2 места с извършителя, Жителят не вижда нощните гласове');
+    console.log('ok: 4 души — Нощ 1 вече има жертва, подсказка от 2 места с извършителя, Жителят не вижда нощните гласове');
 
-    // --- обсъждане: невярна препратка се отказва без да харчи действието; вярната минава
+    // --- чат: живите пишат, празно се отказва, отпадналият не може
     await waitFor(() => g.phase() === 'discuss', 4000, 'discuss');
-    const outsider = g.cs.find((c) => !members.includes(c.id()) && c !== villager); // друг играч извън следата
-    const inside = g.cs.find((c) => members.includes(c.id()) && c !== villager) || g.cs.find((c) => members.includes(c.id()));
-    const bad = await villager.act('argue', { stance: 'suspect', player: outsider.id(), ref: { type: 'in', trail: 1 } });
-    assert.equal(bad.status, 400); assert.equal(bad.body.error, 'falseRef');
+    await villager.must('chat', { text: '  Мисля, че е   Kur  ' });
+    assert.equal((await vs[1].act('chat', { text: '   ' })).body.error, 'emptyMsg');
+    assert.equal((await villager.act('chat', { text: 'пак' })).body.error, 'tooFast');
+    assert.equal((await victim.act('chat', { text: 'аз съм жив' })).body.error, 'deadCantPost');
+    await wolf.must('chat', { text: 'x'.repeat(500) });
     await sleep(250);
-    assert.ok(!villager.state.used.arg, 'false reference did not spend the argument');
-    await villager.must('argue', { stance: 'suspect', player: inside.id(), ref: { type: 'in', trail: 1 } });
-    await outsider.must('argue', { stance: 'defend', player: outsider.id(), ref: { type: 'out', trail: 1 } });
-    assert.equal((await villager.act('argue', { stance: 'suspect', player: inside.id(), ref: { type: 'in', trail: 1 } })).body.error, 'argUsed');
-    await sleep(250);
-    const argId = villager.state.args[0].id;
-    assert.equal((await villager.act('reply', { arg: argId, kind: 'support' })).body.error, 'ownArg');
-    await outsider.must('reply', { arg: argId, kind: 'contest' });
-    console.log('ok: невярна препратка → отказ без изразходване; вярна и „Извън следата съм“ минават; по един аргумент и отговор');
+    assert.equal(victim.state.chat.length, 2, 'dead still reads the chat');
+    assert.equal(victim.state.chat[0].text, 'Мисля, че е Kur');
+    assert.equal(victim.state.chat[1].text.length, 200, 'messages are capped');
+    console.log('ok: чат — живите пишат, празно/бързо се отказва, отпаднал само чете');
 
-    // --- вот: телефонът отпада след гласа; при връщане вижда приетия глас и не гласува втори път
-    for (const c of g.cs) await c.must('ready');
+    // --- вот: гласовете се виждат на живо; повторно влизане пази приетия глас
+    const al = g.cs.filter((c) => c !== victim);
+    for (const c of al) await c.must('ready');
     await waitFor(() => g.phase() === 'vote', 4000, 'vote');
-    const voter = g.cs[1];
-    const tgt = g.cs.find((c) => c !== voter);
+    const voter = al[1];
+    const tgt = al.find((c) => c !== voter);
     await voter.must('vote', { target: tgt.id() });
     voter.drop();
     await sleep(200);
@@ -107,23 +106,19 @@ async function toNight(g) {
     await sleep(250);
     assert.equal(voter.state.myVote, tgt.id(), 'accepted vote is restored');
     assert.equal((await voter.act('vote', { target: 'skip' })).body.error, 'already');
-    assert.equal(voter.state.voteProgress.done, 1);
-    assert.ok(!voter.last.includes('"votes":{'), 'live votes are not exposed during the ballot');
-    console.log('ok: повторно влизане по време на вота пази приетия глас и не позволява втори');
+    assert.equal(al[0].state.votes[voter.id()], tgt.id(), 'live votes visible to everyone');
+    console.log('ok: гласовете се виждат на живо; повторното влизане пази приетия глас');
 
-    // --- изравнени кандидати: никой от групата не отпада
-    const others = g.cs.filter((c) => c !== voter);
-    // гласове: voter→tgt (вече), и останалите така, че да има равенство 2:2
-    const a = tgt; const b = g.cs.find((c) => c !== voter && c !== tgt);
-    const rest = g.cs.filter((c) => c !== voter);
-    for (const c of rest) await c.must('vote', { target: (c === b ? a : c === a ? b : b).id() });
+    // --- равенство: никой не отпада
+    const b = al.find((c) => c !== voter && c !== tgt);
+    await tgt.must('vote', { target: b.id() });
+    await b.must('vote', { target: 'skip' });
     await waitFor(() => g.phase() === 'result', 4000, 'result');
     await sleep(200);
     const res = g.cs[0].state.result;
-    assert.equal(res.deaths.length, 0, 'tied group stays'); assert.equal(res.tie, true);
-    assert.equal(res.votes.length, 4, 'individual votes public after the ballot');
-    console.log('ok: равенство на границата → никой не отпада; гласовете се показват след вота');
-    void others;
+    assert.equal(res.deaths.length, 0, 'tie → nobody'); assert.equal(res.tie, true);
+    assert.equal(res.votes.length, 3);
+    console.log('ok: равенство → никой не отпада');
   }
 
   // --- таймер и последно потвърждение едновременно → фазата се изчислява веднъж
@@ -131,9 +126,11 @@ async function toNight(g) {
     const g = await privateRoom(5);
     await toNight(g);
     const [wolf] = g.byRole('werewolf');
-    await wolf.must('night', { actor: wolf.id() });
+    const dead0 = g.byRole('villager')[3];
+    await wolf.must('night', { actor: wolf.id(), target: dead0.id() });
     await waitFor(() => g.phase() === 'discuss', 5000, 'discuss');
     g.room.settings.vote = 1; // много кратък вот
+    g.cs = g.cs.filter((c) => c !== dead0);
     for (const c of g.cs) await c.must('ready');
     await waitFor(() => g.phase() === 'vote', 4000, 'vote');
     await sleep(700);
@@ -150,15 +147,15 @@ async function toNight(g) {
     await toNight(g);
     const [wolf] = g.byRole('werewolf');
     const vs = g.byRole('villager');
-    await wolf.must('night', { actor: wolf.id() });
+    await wolf.must('night', { actor: wolf.id(), target: vs[2].id() });
     await waitFor(() => g.phase() === 'discuss', 5000, 'discuss');
-    for (const c of g.cs) await c.must('ready');
+    const al = g.cs.filter((c) => c !== vs[2]);
+    for (const c of al) await c.must('ready');
     await waitFor(() => g.phase() === 'vote');
-    for (const c of g.cs) await c.must('vote', { target: (c === vs[0] ? vs[1] : vs[0]).id() });
+    for (const c of al) await c.must('vote', { target: 'skip' });
     await waitFor(() => g.phase() === 'night', 5000, 'night 2');
-    const dead = vs[0];
     await sleep(200);
-    assert.equal((await dead.act('argue', { stance: 'suspect', player: wolf.id(), ref: { type: 'in', trail: 1 } })).body.error, 'notNow');
+    assert.equal((await vs[0].act('chat', { text: 'нощем?' })).body.error, 'notNow', 'villagers cannot chat at night');
     await wolf.must('night', { actor: wolf.id(), target: vs[1].id() });
     const seen = [];
     const iv = setInterval(() => { if (seen.at(-1) !== g.phase()) seen.push(g.phase()); }, 10);
@@ -172,25 +169,18 @@ async function toNight(g) {
     console.log('ok: 1:1 след нощта → разсъмване и директно финал, Глутницата печели; всички роли се разкриват');
   }
 
-  // --- отпаднал публикува аргумент → отказ; публичният дневник остава видим
+  // --- глутницата си пише нощем; жителите не виждат
   {
-    const g = await privateRoom(5);
+    const g = await privateRoom(7);
     await toNight(g);
-    const [wolf] = g.byRole('werewolf');
-    const vs = g.byRole('villager');
-    await wolf.must('night', { actor: wolf.id() });
-    await waitFor(() => g.phase() === 'discuss', 5000);
-    for (const c of g.cs) await c.must('ready');
-    await waitFor(() => g.phase() === 'vote');
-    for (const c of g.cs) await c.must('vote', { target: (c === vs[0] ? vs[1] : vs[0]).id() });
-    await waitFor(() => g.phase() === 'night', 5000);
-    await wolf.must('night', { actor: wolf.id(), target: vs[1].id() });
-    await waitFor(() => g.phase() === 'discuss', 5000);
-    const r = await vs[0].act('argue', { stance: 'suspect', player: wolf.id(), ref: { type: 'in', trail: 1 } });
-    assert.equal(r.body.error, 'deadCantPost');
-    await sleep(200);
-    assert.ok(vs[0].state.trails.length === 2 && vs[0].state.voteHistory.length === 1, 'dead still sees the public log');
-    console.log('ok: отпаднал не може да публикува, но вижда следите и гласовете');
+    const [w1, w2] = g.byRole('werewolf');
+    const [v] = g.byRole('villager');
+    await w1.must('chat', { text: 'вземаме Иван' });
+    await sleep(250);
+    assert.equal(w2.state.pack.chat[0].text, 'вземаме Иван');
+    assert.ok(!v.last.includes('вземаме Иван'), 'villager never receives pack chat');
+    assert.ok(!v.state.chat.length, 'pack chat is not public');
+    console.log('ok: чатът на глутницата нощем е само за вълците');
   }
 
   // --- капацитет 16 и без нови участници след старта
