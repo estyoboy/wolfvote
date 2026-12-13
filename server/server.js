@@ -24,6 +24,16 @@ const QUICK_MAX = 16; // …и изчаква кратко да се събер�
 const PLACES = ['mill', 'well', 'inn', 'smithy', 'chapel', 'market', 'bridge', 'barn']; // до 8 места (16 души = 8 двойки)
 const PACK_REACTIONS = ['agree', 'other', 'mine', 'unsure', 'wait'];
 const LANGS = ['bg', 'en'];
+// Специални роли за селото — включват се по ред според броя играчи (винаги остават поне 2 обикновени Жители).
+const SPECIALS = ['warden', 'oracle', 'herbalist', 'tracker', 'scout', 'oathkeeper', 'bellkeeper'];
+const VARIANTS = ['m', 'f'];
+const cleanVariant = (v) => (VARIANTS.includes(v) ? v : 'm');
+function roleList(n, special = true) {
+  const w = R.wolfCount(Math.max(n, R.MIN_PLAYERS));
+  const v = Math.max(0, n - w);
+  const k = special ? Math.min(SPECIALS.length, Math.max(0, v - 2)) : 0;
+  return [...Array(w).fill('werewolf'), ...SPECIALS.slice(0, k), ...Array(v - k).fill('villager')];
+}
 
 // ---------------------------------------------------------------- помощни
 const newId = () => crypto.randomBytes(6).toString('hex');
@@ -59,7 +69,7 @@ const streams = new Map(); // code -> Set<{res, playerId}>
 function createRoom({ isPublic = false, lang = 'bg' } = {}) {
   const room = {
     code: newCode(), isPublic, lang, hostId: null, players: [], createdAt: Date.now(), touchedAt: Date.now(),
-    settings: { night: T.night, discuss: T.discuss, vote: T.vote },
+    settings: { night: T.night, discuss: T.discuss, vote: T.vote, special: true },
     reports: [],
   };
   resetGame(room);
@@ -86,14 +96,18 @@ function resetGame(room) {
   room.winner = null;
   room.ready = new Set();
   room.abandonedSince = null;
-  for (const p of room.players) { p.alive = true; p.role = null; }
+  room.powers = { heal: true, poison: true, oracle: true, bell: true, lastGuard: null, lovers: null, shot: true };
+  room.secret = {}; // само на сървъра: истинското място по номер на следа
+  room.shooter = null; room.tie = null;
+  for (const p of room.players) { p.alive = true; p.role = null; p.charmUsed = false; }
 }
 
 const player = (room, id) => room.players.find((p) => p.id === id);
 const alive = (room) => room.players.filter((p) => p.alive);
 const online = (p) => p.connected > 0;
 const wolvesAlive = (room) => alive(room).filter((p) => p.role === 'werewolf');
-const villagersAlive = (room) => alive(room).filter((p) => p.role === 'villager');
+const villagersAlive = (room) => alive(room).filter((p) => p.role !== 'werewolf'); // всички от селото
+const roleAlive = (room, r) => alive(room).find((p) => p.role === r) || null;
 // „Всички допустими са действали“ — офлайн играчите не бавят фазата; за тях работи таймерът.
 const allDone = (list, fn) => list.filter(online).length > 0 && list.filter(online).every(fn);
 
@@ -121,6 +135,8 @@ function onTimeout(room) {
     case 'roles': return startNight(room);
     case 'night': return closePhase(room, 'night', resolveNight);
     case 'dawn': return afterDawn(room);
+    case 'shot': return closePhase(room, 'shot', (r) => finishShot(r, null));
+    case 'tiebreak': return closePhase(room, 'tiebreak', (r) => finishTie(r, null));
     case 'discuss': return startVote(room);
     case 'vote': return closePhase(room, 'vote', resolveVote);
     case 'result': return afterResult(room);
@@ -129,7 +145,7 @@ function onTimeout(room) {
 
 function startGame(room) {
   const n = room.players.length;
-  const roles = R.shuffle([...Array(R.wolfCount(n)).fill('werewolf'), ...Array(n - R.wolfCount(n)).fill('villager')]);
+  const roles = R.shuffle(roleList(n, room.settings.special !== false));
   room.players.forEach((p, i) => { p.role = roles[i]; p.alive = true; });
   room.ready = new Set();
   setPhase(room, 'roles', T.roles);
@@ -140,38 +156,104 @@ function startNight(room) {
   const groups = R.places(alive(room).map((p) => p.id));
   const names = R.shuffle(PLACES); // местата се разбъркват наново всяка нощ
   room.groups = groups.map((members, i) => ({ place: names[i], members }));
-  room.night = { actorVotes: {}, targetVotes: {}, first: false }; // глутницата убива още от първата нощ
+  room.night = { actorVotes: {}, targetVotes: {}, first: false, hit: null, guard: null, potion: null, bind: null }; // глутницата убива още от първата нощ
   room.packChat = [];
   room.ready = new Set();
   setPhase(room, 'night', room.settings.night);
 }
 
-function nightDone(room) {
+function wolvesDone(room) {
   const n = room.night;
-  return allDone(wolvesAlive(room), (w) => n.actorVotes[w.id] && (n.first || n.targetVotes[w.id]));
+  return allDone(wolvesAlive(room), (w) => n.actorVotes[w.id] && n.targetVotes[w.id]);
+}
+// Кой още трябва да действа тази нощ (според ролята и оставащите сили).
+function needsNight(room, p) {
+  if (!p.alive) return false;
+  const n = room.night;
+  if (p.role === 'warden') return !n.guard;
+  if (p.role === 'herbalist') return (room.powers.heal || room.powers.poison) && !n.potion;
+  if (p.role === 'oathkeeper') return room.round === 1 && !room.powers.lovers && !n.bind;
+  return false;
+}
+function nightDone(room) {
+  if (!wolvesDone(room)) return false;
+  return !alive(room).filter(online).some((p) => needsNight(room, p));
+}
+// Когато глутницата е решила, изборът се заключва (Билкарката вече вижда жертвата).
+function lockHit(room) {
+  const n = room.night;
+  if (n.hit || !wolvesDone(room)) return;
+  const groups = room.groups.map((g) => g.members);
+  n.hit = R.night(wolvesAlive(room).map((p) => p.id), villagersAlive(room).map((p) => p.id), groups, Object.values(n.actorVotes), Object.values(n.targetVotes), false)[0];
+}
+function maybeEndNight(room) {
+  lockHit(room);
+  if (nightDone(room)) { broadcast(room); setTimeout(() => closePhase(room, 'night', resolveNight), 1200); return true; }
+  return false;
+}
+function kill(room, p, cause, out) {
+  if (!p || !p.alive) return;
+  p.alive = false;
+  out.push({ id: p.id, name: p.name, role: p.role, variant: p.variant, cause });
+}
+// Обетът: ако единият от свързаните отпадне, отпада и другият.
+function chainOath(room, out) {
+  const L = room.powers.lovers;
+  if (!L) return;
+  const [a, b] = L.map((id) => player(room, id));
+  if (a && b && a.alive !== b.alive) kill(room, a.alive ? a : b, 'oath', out);
 }
 
 function resolveNight(room) {
   const n = room.night;
   const groups = room.groups.map((g) => g.members);
-  const wolves = wolvesAlive(room).map((p) => p.id);
-  const villagers = villagersAlive(room).map((p) => p.id);
-  const hits = R.night(wolves, villagers, groups, Object.values(n.actorVotes), Object.values(n.targetVotes), n.first);
+  const hit = n.hit || R.night(wolvesAlive(room).map((p) => p.id), villagersAlive(room).map((p) => p.id), groups, Object.values(n.actorVotes), Object.values(n.targetVotes), false)[0];
+  if (n.bind) room.powers.lovers = n.bind;
   const deaths = [];
-  for (const h of hits) {
-    const victim = h.target ? player(room, h.target) : null;
-    if (victim) { victim.alive = false; deaths.push({ id: victim.id, name: victim.name, role: victim.role }); }
-    // Публично: двете места (в случаен ред) и кой е бил там в началото на нощта. Изпълнителят не се пази в данните.
+  let saved = false;
+  const victim = hit && hit.target ? player(room, hit.target) : null;
+  if (victim && victim.alive) {
+    if (n.guard === victim.id) saved = true; // Нощният страж
+    else if (victim.role === 'scout' && !victim.charmUsed) { victim.charmUsed = true; saved = true; } // амулетът на Червения плащ
+    else if (n.potion && n.potion.heal && room.powers.heal) { room.powers.heal = false; saved = true; } // лечебната отвара
+    else kill(room, victim, 'pack', deaths);
+  }
+  if (n.potion && n.potion.poison && room.powers.poison) {
+    room.powers.poison = false;
+    kill(room, player(room, n.potion.poison), 'poison', deaths);
+  }
+  chainOath(room, deaths);
+  room.powers.lastGuard = n.guard || null;
+  if (hit) {
+    const num = room.trails.length + 1;
+    const actorGroup = room.groups.find((g) => g.members.includes(hit.actor));
+    room.secret[num] = actorGroup ? actorGroup.place : null; // никога не се праща към клиент
+    // Публично: двете места (в случаен ред) и кой е бил там. Изпълнителят не се пази в публичните данни.
     room.trails.push({
-      n: room.trails.length + 1, round: room.round, bell: n.first,
-      places: h.places.map((gi) => ({ place: room.groups[gi].place, members: room.groups[gi].members.slice() })),
-      present: room.groups.flatMap((g) => g.members), // кой е бил жив в началото на нощта (публично)
-      victim: victim ? { id: victim.id, name: victim.name, role: victim.role } : null,
+      n: num, round: room.round,
+      places: hit.places.map((gi) => ({ place: room.groups[gi].place, members: room.groups[gi].members.slice() })),
+      present: room.groups.flatMap((g) => g.members),
+      victim: deaths.find((d) => d.cause === 'pack') || null,
+      saved, ruledOut: null,
     });
   }
-  room.dawn = { round: room.round, deaths, trails: room.trails.slice(-hits.length).map((t) => t.n), first: n.first };
+  const tracker = deaths.find((d) => d.cause === 'pack' && d.role === 'tracker');
+  room.shooter = tracker && room.powers.shot ? tracker.id : null;
+  room.dawn = { round: room.round, deaths, saved, trails: hit ? [room.trails.length] : [], shot: null };
   room.night = null;
   setPhase(room, 'dawn', T.dawn);
+}
+
+// Следотърсачът, паднал от нападение, повлича още един играч.
+function finishShot(room, targetId) {
+  room.powers.shot = false;
+  const out = [];
+  const t = targetId ? player(room, targetId) : null;
+  if (t && t.alive) kill(room, t, 'shot', out);
+  chainOath(room, out);
+  room.dawn.shot = { by: room.shooter, deaths: out };
+  room.shooter = null;
+  toDay(room);
 }
 
 function checkWinner(room) {
@@ -179,6 +261,10 @@ function checkWinner(room) {
 }
 
 function afterDawn(room) {
+  if (room.shooter) return setPhase(room, 'shot', 20);
+  toDay(room);
+}
+function toDay(room) {
   const w = checkWinner(room);
   if (w) return endGame(room, w); // победа нощем: разсъмване → директно финал, без дневен вот
   room.used = {};
@@ -202,11 +288,28 @@ function resolveVote(room) {
   for (const t of submitted) counts[t] = (counts[t] || 0) + 1;
   const top = Math.max(0, ...Object.values(counts));
   const tie = outs.length === 0 && top > 0;
-  const deaths = outs.map((id) => { const p = player(room, id); p.alive = false; return { id: p.id, name: p.name, role: p.role }; });
   const votes = al.map((p) => ({ voter: p.id, target: room.votes[p.id] || 'skip' }));
   room.voteHistory.push({ round: room.round, votes });
-  room.result = { round: room.round, deaths, votes, tie, counts };
+  room.result = { round: room.round, deaths: [], votes, tie, counts, bell: null };
+  const bell = roleAlive(room, 'bellkeeper');
+  if (tie && bell && room.powers.bell) {
+    room.tie = { cands: Object.keys(counts).filter((id) => counts[id] === top), by: bell.id };
+    return setPhase(room, 'tiebreak', 15);
+  }
+  applyVote(room, outs);
+}
+function applyVote(room, outs) {
+  const deaths = [];
+  for (const id of outs) kill(room, player(room, id), 'vote', deaths);
+  chainOath(room, deaths);
+  room.result.deaths = deaths;
   setPhase(room, 'result', T.result);
+}
+// Камбанарът решава равенството (веднъж в партията) или го оставя.
+function finishTie(room, choice) {
+  const tie = room.tie; room.tie = null;
+  if (choice && tie.cands.includes(choice)) { room.powers.bell = false; room.result.bell = choice; room.result.tie = false; return applyVote(room, [choice]); }
+  applyVote(room, []);
 }
 
 function afterResult(room) {
@@ -257,9 +360,10 @@ function viewFor(room, me) {
     serverNow: Date.now(), code: room.code, isPublic: room.isPublic, lang: room.lang,
     phase: room.phase, phaseEndsAt: room.phaseEndsAt, round: room.round, settings: room.settings,
     minPlayers: R.MIN_PLAYERS, maxPlayers: R.MAX_PLAYERS, wolves: R.wolfCount(Math.max(room.players.length, R.MIN_PLAYERS)),
-    me: { id: me.id, name: me.name, alive: me.alive, isHost: room.hostId === me.id, role: inGame ? me.role : null, ready: room.ready.has(me.id) },
+    me: { id: me.id, name: me.name, alive: me.alive, isHost: room.hostId === me.id, role: inGame ? me.role : null, ready: room.ready.has(me.id), variant: me.variant || 'm' },
+    lineup: roleList(Math.max(room.players.length, R.MIN_PLAYERS), room.settings.special !== false),
     players: room.players.map((p) => ({
-      id: p.id, name: p.name, alive: p.alive, connected: online(p), isHost: room.hostId === p.id,
+      id: p.id, name: p.name, alive: p.alive, connected: online(p), isHost: room.hostId === p.id, variant: p.variant || 'm',
       role: ended || (inGame && !p.alive) || p.id === me.id || (inGame && wolf && p.alive && p.role === 'werewolf') ? p.role : null,
       ready: room.ready.has(p.id),
     })),
@@ -270,6 +374,26 @@ function viewFor(room, me) {
     v.args = room.args;
     v.used = room.used[me.id] || {};
     v.chat = room.chat;
+  }
+  if (inGame) {
+    const L = room.powers.lovers;
+    if (L && L.includes(me.id)) v.partner = L.find((id) => id !== me.id); // свързаните знаят един за друг
+    if (me.role === 'oathkeeper' && L) v.bound = L;
+    v.power = {
+      warden: me.role === 'warden' ? { lastGuard: room.powers.lastGuard } : undefined,
+      herbalist: me.role === 'herbalist' ? { heal: room.powers.heal, poison: room.powers.poison } : undefined,
+      oracle: me.role === 'oracle' ? { ready: room.powers.oracle } : undefined,
+      bellkeeper: me.role === 'bellkeeper' ? { ready: room.powers.bell } : undefined,
+      scout: me.role === 'scout' ? { charm: !me.charmUsed } : undefined,
+    }[me.role] || null;
+    v.shooter = room.shooter;
+    if (room.tie) v.tie = { cands: room.tie.cands, mine: room.tie.by === me.id };
+  }
+  if (room.phase === 'night' && me.alive && room.night) {
+    const n = room.night;
+    v.mine = { guard: n.guard, potion: n.potion, bind: n.bind, needs: needsNight(room, me) };
+    if (me.role === 'herbalist' && n.hit && room.powers.heal) v.victim = n.hit.target; // вижда жертвата едва след решението на глутницата
+    if (me.role === 'herbalist') v.packDone = !!n.hit;
   }
   if (room.phase === 'night') {
     if (wolf && me.alive) {
@@ -315,8 +439,13 @@ function act(room, me, a) {
       if ([35, 45, 55].includes(x.night)) s.night = x.night;
       if ([60, 90, 120].includes(x.discuss)) s.discuss = x.discuss;
       if ([25, 35, 40].includes(x.vote)) s.vote = x.vote;
+      if (typeof x.special === 'boolean') s.special = x.special;
       break;
     }
+    case 'variant': // Мъж/Жена за портрета на картата — сменя се до старта
+      if (room.phase !== 'lobby') fail('running');
+      me.variant = cleanVariant(a.variant);
+      break;
     case 'start':
       if (room.isPublic || !isHost) fail('hostOnly');
       if (room.phase !== 'lobby') fail('running');
@@ -342,13 +471,75 @@ function act(room, me, a) {
         n.actorVotes[me.id] = p.id;
       }
       if (a.target) {
-        if (n.first) fail('noTargetFirst');
         if (n.targetVotes[me.id]) fail('already');
         const p = player(room, a.target);
-        if (!p || !p.alive || p.role !== 'villager') fail('badTarget');
+        if (!p || !p.alive || p.role === 'werewolf') fail('badTarget');
         n.targetVotes[me.id] = p.id;
       }
-      if (nightDone(room)) { broadcast(room); setTimeout(() => closePhase(room, 'night', resolveNight), 1200); return; }
+      if (maybeEndNight(room)) return;
+      break;
+    }
+    case 'guard': { // Нощният страж: всяка нощ пази един играч, не същия като миналата нощ
+      if (room.phase !== 'night' || !me.alive || me.role !== 'warden') fail('notNow');
+      const n = room.night;
+      if (n.guard) fail('already');
+      const p = player(room, a.target);
+      if (!p || !p.alive) fail('badTarget');
+      if (p.id === room.powers.lastGuard) fail('sameGuard');
+      n.guard = p.id;
+      if (maybeEndNight(room)) return;
+      break;
+    }
+    case 'potion': { // Билкарката: лечебна отвара за жертвата и/или отровна за друг; или нищо
+      if (room.phase !== 'night' || !me.alive || me.role !== 'herbalist') fail('notNow');
+      const n = room.night;
+      if (n.potion) fail('already');
+      const heal = !!a.heal;
+      if (heal && (!room.powers.heal || !n.hit)) fail('noPotion');
+      let poison = null;
+      if (a.poison) {
+        if (!room.powers.poison) fail('noPotion');
+        const p = player(room, a.poison);
+        if (!p || !p.alive || p.id === me.id) fail('badTarget');
+        poison = p.id;
+      }
+      n.potion = { heal, poison };
+      if (maybeEndNight(room)) return;
+      break;
+    }
+    case 'bind': { // Пазителят на обета: първата нощ свързва двама играчи
+      if (room.phase !== 'night' || !me.alive || me.role !== 'oathkeeper' || room.round !== 1) fail('notNow');
+      const n = room.night;
+      if (n.bind || room.powers.lovers) fail('already');
+      const ids = [...new Set(Array.isArray(a.players) ? a.players : [])];
+      if (ids.length !== 2 || ids.some((id) => !player(room, id)?.alive)) fail('badTarget');
+      n.bind = ids;
+      if (maybeEndNight(room)) return;
+      break;
+    }
+    case 'shoot': { // Следотърсачът (паднал от нападение) избира кого да повлече; 'skip' = никого
+      if (room.phase !== 'shot' || room.shooter !== me.id) fail('notNow');
+      const t = a.target === 'skip' ? null : player(room, a.target);
+      if (a.target !== 'skip' && (!t || !t.alive)) fail('badTarget');
+      closePhase(room, 'shot', (r) => finishShot(r, t ? t.id : null));
+      return;
+    }
+    case 'tiebreak': { // Камбанарът решава равенството
+      if (room.phase !== 'tiebreak' || !room.tie || room.tie.by !== me.id) fail('notNow');
+      if (a.target !== 'skip' && !room.tie.cands.includes(a.target)) fail('badTarget');
+      closePhase(room, 'tiebreak', (r) => finishTie(r, a.target === 'skip' ? null : a.target));
+      return;
+    }
+    case 'rule': { // Четецът на следи: веднъж в партията изключва невярното място от последната подсказка (публично, анонимно)
+      if (room.phase !== 'discuss' || !me.alive || me.role !== 'oracle') fail('notNow');
+      if (!room.powers.oracle) fail('already');
+      const tr = room.trails.at(-1);
+      if (!tr || tr.round !== room.round || tr.ruledOut) fail('noClue');
+      const truth = room.secret[tr.n];
+      const other = tr.places.find((p) => p.place !== truth);
+      if (!other) fail('noClue');
+      tr.ruledOut = other.place;
+      room.powers.oracle = false;
       break;
     }
     case 'chat': { // свободен чат: през деня живите; нощем само глутницата помежду си
@@ -489,7 +680,7 @@ function startMatch(m) {
   const room = createRoom({ isPublic: true, lang: m.lang });
   const names = pseudonyms(m.lang, m.members.length);
   m.members.forEach((x, i) => {
-    room.players.push({ id: newId(), token: x.token, name: names[i], alive: true, role: null, connected: 0 });
+    room.players.push({ id: newId(), token: x.token, name: names[i], alive: true, role: null, connected: 0, variant: x.variant || 'm' });
     lastRoom.set(x.token, room.code);
   });
   startGame(room);
@@ -605,7 +796,7 @@ async function api(req, res, url) {
     if (p === '/api/queue/join') {
       const lang = LANGS.includes(body.lang) ? body.lang : 'bg';
       if (inMatch(token)) return json(res, 200, { ok: true });
-      if (!queued(token)) queues[lang].push({ token, joinedAt: Date.now() });
+      if (!queued(token)) queues[lang].push({ token, joinedAt: Date.now(), variant: cleanVariant(body.variant) });
       queueInfo(lang);
       tickQueues();
       return json(res, 200, { ok: true });
@@ -622,14 +813,15 @@ async function api(req, res, url) {
       const name = cleanName(body.name);
       if (!name) fail('noName');
       const room = createRoom({ isPublic: false });
-      const host = { id: newId(), token, name, alive: true, role: null, connected: 0 };
+      const host = { id: newId(), token, name, alive: true, role: null, connected: 0, variant: cleanVariant(body.variant) };
       room.players.push(host); room.hostId = host.id;
       return json(res, 200, { code: room.code });
     }
     if (p === '/api/join') {
       const room = rooms.get(String(body.code || '').toUpperCase().trim());
       if (!room) fail('noRoom');
-      if (findByToken(room, token)) return json(res, 200, { code: room.code }); // повторно влизане
+      const again = findByToken(room, token);
+      if (again) { if (room.phase === 'lobby' && body.variant) { again.variant = cleanVariant(body.variant); broadcastSoon(room); } return json(res, 200, { code: room.code }); } // повторно влизане
       if (room.isPublic) fail('noRoom');
       if (room.phase !== 'lobby') fail('started'); // без нови участници след старта
       if (room.players.length >= R.MAX_PLAYERS) fail('full');
@@ -637,7 +829,7 @@ async function api(req, res, url) {
       if (!name) fail('noName');
       let n = name; let i = 2;
       while (room.players.some((x) => x.name.toLowerCase() === n.toLowerCase())) n = `${name} ${i++}`;
-      room.players.push({ id: newId(), token, name: n, alive: true, role: null, connected: 0 });
+      room.players.push({ id: newId(), token, name: n, alive: true, role: null, connected: 0, variant: cleanVariant(body.variant) });
       broadcastSoon(room);
       return json(res, 200, { code: room.code });
     }
@@ -688,4 +880,4 @@ const server = http.createServer((req, res) => {
 });
 
 if (require.main === module) server.listen(PORT, () => console.log(`Вълчи вот слуша на порт ${PORT}`));
-module.exports = { server, rooms, queues, matches, T, refHolds, QUICK_MIN, QUICK_MAX };
+module.exports = { roleList, SPECIALS, server, rooms, queues, matches, T, refHolds, QUICK_MIN, QUICK_MAX };

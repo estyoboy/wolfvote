@@ -18,7 +18,16 @@ function token() {
   return x;
 }
 const BASE = (window.SERVER_URL || '').replace(/\/$/, '');
-const roleName = (r) => t(r);
+const roleName = (r, v) => t(`role.${r}.${v === 'f' ? 'f' : 'm'}`);
+const myVar = () => (LS.get('var') === 'f' ? 'f' : 'm');
+const pVar = (id) => S.players.find((p) => p.id === id)?.variant || 'm';
+const FACTION = (r) => (r === 'werewolf' ? 'pack' : 'village');
+// карта на роля: портрет + име + отбор + умение (текстът е от приложението, на двата езика)
+function roleCard(r, v, cls = '') {
+  return `<div class="tcard ${cls}"><img src="img/cards/${r}-${v === 'f' ? 'f' : 'm'}.webp" alt=""><div class="tc-text"><div class="tc-name">${esc(roleName(r, v))}</div><div class="tc-fac ${FACTION(r)}">${esc(t('fac.' + FACTION(r)))}</div><p>${esc(t('ab.' + r))}</p></div></div>`;
+}
+const varChips = (cur = myVar()) => `<div class="split">${['m', 'f'].map((v) => `<button class="chip ${cur === v ? 'selected' : ''}" data-var="${v}" aria-pressed="${cur === v}">${esc(t('var.' + v))}</button>`).join('')}</div>`;
+const varPanel = () => `<div class="panel varp"><img src="img/cards/villager-${myVar()}.webp" alt=""><div class="stack"><strong>${esc(t('varTitle'))}</strong><p class="muted small">${esc(t('varHint'))}</p>${varChips()}</div></div>`;
 
 // ------------------------------------------------------------ състояние
 let S = null; // изглед на стаята
@@ -53,7 +62,7 @@ function leaveLocal() { if (es) es.close(); es = null; S = null; LS.set('code', 
 function setState(v) {
   offset = v.serverNow - Date.now();
   const key = v.phase + ':' + v.round;
-  if (key !== ui.phaseKey) { ui.phaseKey = key; ui.sel = null; ui.build = null; ui.pack = null; ui.q = ''; ui.total = v.phaseEndsAt ? v.phaseEndsAt - v.serverNow : 0; }
+  if (key !== ui.phaseKey) { ui.phaseKey = key; ui.sel = null; ui.build = null; ui.pack = null; ui.q = ''; ui.heal = false; ui.bind = null; ui.total = v.phaseEndsAt ? v.phaseEndsAt - v.serverNow : 0; }
   S = v;
   try { ui.muted = new Set(JSON.parse(LS.get('mute:' + v.code) || '[]')); } catch { ui.muted = new Set(); }
   render();
@@ -77,7 +86,7 @@ async function joinQueue(ql) {
   LS.set('queue', ql);
   ui.view = 'queue';
   queueStream();
-  try { await api('/api/queue/join', { lang: ql }); } catch (e) { toast(e.message); }
+  try { await api('/api/queue/join', { lang: ql, variant: myVar() }); } catch (e) { toast(e.message); }
   render();
 }
 async function stopQueue(leave) {
@@ -121,12 +130,17 @@ function render() {
 
 // ------------------------------------------------------------ начало, бърза игра, приятели
 const langChips = (attr = 'lang', cur = lang) => `<div class="chips">${LANGS.map((l) => `<button class="chip ${cur === l ? 'selected' : ''}" data-${attr}="${l}" aria-pressed="${cur === l}">${l.toUpperCase()}</button>`).join('')}</div>`;
+function deckSheet() {
+  const v = myVar();
+  const roles = ['werewolf', 'villager', 'warden', 'oracle', 'herbalist', 'tracker', 'scout', 'oathkeeper', 'bellkeeper'];
+  openSheet(`<h3>${esc(t('allCards'))}</h3>${varChips(v)}<div class="deck">${roles.map((r) => `<button class="deck-tile" data-card="${r}|${v}"><img src="img/cards/${r}-${v}.webp" alt=""><span>${esc(roleName(r, v))}</span></button>`).join('')}</div><button class="secondary" data-act="close">${esc(t('close'))}</button>`);
+}
 function homeView() {
   return [
     ['hero', `<div class="hero"><h2>${esc(t('brand'))}</h2></div>`],
     ['tag', `<div class="row"><p class="muted">${esc(t('tagline'))}</p>${langChips()}</div>`],
     ['actions', `<button class="primary" data-act="toQuick">${esc(t('quick'))}</button><button class="secondary" data-act="toFriends">${esc(t('friends'))}</button>
-      <button class="secondary" data-act="rules">${esc(t('rules'))}</button><a class="center" href="classic/">${esc(t('classic'))}</a>`],
+      <button class="secondary" data-act="deck">${esc(t('allCards'))}</button><button class="secondary" data-act="rules">${esc(t('rules'))}</button><a class="center" href="classic/">${esc(t('classic'))}</a>`],
   ];
 }
 function quickView() {
@@ -135,6 +149,7 @@ function quickView() {
     ['ph', `<div class="phase"><span>${esc(t('quick'))}</span></div>`],
     ['h', `<h2>${esc(t('quick'))}</h2><p class="muted">${esc(t('queueWait', { need: 8, max: 16 }))}</p>`],
     ['l', `<div class="panel stack"><label><span>${esc(t('queueLang'))}</span></label>${langChips('qlang', ql)}</div>`],
+    ['v', varPanel()],
     ['actions', `<button class="primary" data-act="queue">${esc(t('joinQueue'))}</button><button class="secondary" data-act="home">${esc(t('back'))}</button>`],
   ];
 }
@@ -163,6 +178,7 @@ function friendsView() {
     ['h', `<h2>${esc(t('friends'))}</h2>`],
     ['f', `<div class="panel stack"><label><span>${esc(t('name'))}</span><input class="input" id="nm" maxlength="18" autocomplete="nickname" placeholder="${esc(t('namePh'))}" value="${esc(LS.get('name') || '')}"></label>
       <label><span>${esc(t('roomCode'))}</span><input class="input code" id="cd" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="${esc(t('codePh'))}" value="${esc(pre.toUpperCase())}"></label></div>`],
+    ['v', varPanel()],
     ['actions', `<button class="primary" data-act="create">${esc(t('createRoom'))}</button><button class="secondary" data-act="join">${esc(t('joinRoom'))}</button><button class="secondary" data-act="home">${esc(t('back'))}</button>`],
   ];
 }
@@ -174,6 +190,8 @@ function roomView() {
   if (ph === 'roles') return rolesView();
   if (ph === 'end' || ph === 'closed') return endView();
   if (ph === 'dawn') return dawnView();
+  if (ph === 'shot') return shotView();
+  if (ph === 'tiebreak') return tieView();
   if (ph === 'result') return resultView();
   if (!S.me.alive) return watchView();
   if (ph === 'night') return S.me.role === 'werewolf' ? packView() : nightView();
@@ -182,6 +200,12 @@ function roomView() {
   return [['x', '']];
 }
 
+function lineupPanel() {
+  const c = {}; for (const r of S.lineup || []) c[r] = (c[r] || 0) + 1;
+  const list = Object.entries(c).map(([r, k]) => `<span class="role-badge ${r}">${k > 1 ? k + '× ' : ''}${esc(roleName(r))}</span>`).join(' ');
+  const sw = !S.isPublic ? `<div class="row"><span>${esc(t('specialRoles'))}</span><div class="chips"><button class="chip ${S.settings.special !== false ? 'selected' : ''}" data-set="special" data-val="1" ${S.me.isHost ? '' : 'disabled'}>${esc(t('on'))}</button><button class="chip ${S.settings.special === false ? 'selected' : ''}" data-set="special" data-val="0" ${S.me.isHost ? '' : 'disabled'}>${esc(t('off'))}</button></div></div>` : '';
+  return `<div class="panel stack"><strong>${esc(t('lineup'))}</strong><div class="names">${list}</div>${sw}<button class="secondary" data-act="deck">${esc(t('allCards'))}</button></div>`;
+}
 function lobbyView() {
   const n = S.players.length; const host = S.me.isHost; const s = S.settings;
   const chips = (k, vals) => `<div class="chips">${vals.map((v) => `<button class="chip ${s[k] === v ? 'selected' : ''}" data-set="${k}" data-val="${v}" ${host ? '' : 'disabled'}>${esc(t('sec', { n: v }))}</button>`).join('')}</div>`;
@@ -190,21 +214,23 @@ function lobbyView() {
     ['h', `<h2>${esc(t('friends'))}</h2>`],
     ['code', `<div class="panel"><p class="muted">${esc(t('roomCode'))}</p><div class="row"><div class="code">${esc(S.code)}</div><button data-act="share">${esc(t('share'))}</button></div><p class="muted">${esc(t('capacity', { n, min: S.minPlayers, max: S.maxPlayers }))} · ${esc(t('wolvesN', { n: S.wolves }))}</p></div>`],
     ['names', `<div class="panel"><div class="names">${S.players.map((p) => `<span class="${p.connected ? '' : 'off'}">${esc(p.name)}${p.id === S.me.id ? ' ' + esc(t('you')) : ''}${p.isHost ? ' ★' : ''}</span>`).join('')}</div></div>`],
+    ['lineup', lineupPanel()],
+    ['v', `<div class="panel row"><span>${esc(t('varTitle'))}</span>${varChips(S.me.variant)}</div>`],
     ['timers', `<div class="panel stack"><strong>${esc(t('timers'))}</strong><div class="row"><span>${esc(t('tNight'))}</span>${chips('night', [35, 45, 55])}</div><div class="row"><span>${esc(t('tDiscuss'))}</span>${chips('discuss', [60, 90, 120])}</div><div class="row"><span>${esc(t('tVote'))}</span>${chips('vote', [25, 35, 40])}</div></div>`],
     ['actions', `${host ? `<button class="primary" data-act="start" ${n < S.minPlayers ? 'disabled' : ''}>${esc(t('start'))}</button>${n < S.minPlayers ? `<p class="foot-note">${esc(t('needN', { n: S.minPlayers }))}</p>` : ''}` : `<div class="done">${esc(t('waitHost'))}</div>`}<button class="secondary" data-act="exit">${esc(t('leaveRoom'))}</button>`],
   ];
 }
 
+const holdCard = () => `<button class="card" data-hold aria-label="${esc(t('hold'))}"><img src="img/cards/card-back.webp" alt="" data-back><div data-face hidden>${roleCard(S.me.role, S.me.variant)}</div></button>`;
 function rolesView() {
   const role = S.me.role;
   const pack = S.players.filter((p) => p.role === 'werewolf' && p.id !== S.me.id).map((p) => p.name);
-  const info = role === 'werewolf' ? `${t('roleW')} ${pack.length ? t('pack', { names: pack.join(', ') }) : t('alone')}` : t('roleV');
+  const info = role === 'werewolf' ? (pack.length ? t('pack', { names: pack.join(', ') }) : t('alone')) : '';
   const readyN = S.players.filter((p) => p.ready).length;
   return [
     ['ph', phaseBar(t('role'))],
     ['h', `<h2>${esc(t('role'))}</h2>`],
-    ['card', `<button class="card" data-hold aria-label="${esc(t('hold'))}"><img src="img/cards/card-back.webp" alt="" data-back><img src="img/cards/${role}.webp" alt="" data-face hidden></button>
-      <p class="center" id="roleinfo" data-hidden="${esc(t('hold'))}" data-shown="${esc(roleName(role) + ' · ' + info)}">${esc(t('hold'))}</p>`],
+    ['card', holdCard() + `<p class="center" id="roleinfo" data-hidden="${esc(t('hold'))}" data-shown="${esc(roleName(role, S.me.variant) + (info ? ' · ' + info : ''))}">${esc(t('hold'))}</p>`],
     ['actions', S.me.ready ? `<div class="done">✓ ${esc(t('recorded'))} · ${readyN}/${S.players.length}</div>` : `<button class="primary" data-act="ready">${esc(t('done'))}</button>`],
   ];
 }
@@ -222,8 +248,11 @@ function villageMap(groups, hi = []) {
     return `<div class="spot ${on ? 'hi' : ''}" style="left:${x}%;top:${y}%"><b>${ICON[g.place] || '•'} ${esc(t('place.' + g.place))}</b>${names}</div>`;
   }).join('')}</div>`;
 }
-const hintPlaces = (tr) => tr.places.map((p) => p.place);
-const hintText = (tr) => t('hint', { place1: t('at.' + tr.places[0].place), place2: t('at.' + tr.places[1].place) });
+const hintPlaces = (tr) => tr.places.map((p) => p.place).filter((p) => p !== tr.ruledOut);
+const hintText = (tr) => {
+  if (tr.ruledOut) { const real = tr.places.find((p) => p.place !== tr.ruledOut).place; return t('hintSure', { place: t('at.' + real) }); }
+  return t('hint', { place1: t('at.' + tr.places[0].place), place2: t('at.' + tr.places[1].place) });
+};
 
 // ---------- чат
 const colorOf = (id) => `hsl(${[...id].reduce((a, c) => a + c.charCodeAt(0), 0) * 47 % 360} 70% 72%)`;
@@ -233,11 +262,36 @@ function chatLog(list, empty) {
 }
 const sayBox = () => `<div class="say"><input class="input" id="msg" maxlength="200" autocomplete="off" placeholder="${esc(t('chatPh'))}" aria-label="${esc(t('chatPh'))}"><button class="primary" data-act="say">${esc(t('send'))}</button></div>`;
 
+function roleNightBlock() {
+  const m = S.mine || {}; const P = S.power || {};
+  const al = S.players.filter((p) => p.alive);
+  const nm = (p) => p.name + (p.id === S.me.id ? ' ' + t('you') : '');
+  if (S.me.role === 'warden') {
+    if (m.guard) return `<div class="done">🛡 ${esc(t('guarding', { name: pName(m.guard) }))}</div>`;
+    const opts = al.map((p) => ({ id: p.id, label: nm(p) + (p.id === P.lastGuard ? ' · ' + t('lastNight') : '') }));
+    return `<h3>${esc(t('guardQ'))}</h3>${choices(opts.filter((o) => o.id !== P.lastGuard))}<button class="primary" data-act="guard" ${ui.sel ? '' : 'disabled'}>${esc(t('guardGo'))}</button>`;
+  }
+  if (S.me.role === 'herbalist' && (P.heal || P.poison)) {
+    if (m.potion) return `<div class="done">✓ ${esc(t('recorded'))}</div>`;
+    let h = '';
+    if (P.heal) h += S.packDone ? (S.victim ? `<div class="panel stack"><strong>${esc(t('packChose', { name: pName(S.victim) }))}</strong><button class="${ui.heal ? 'choice selected' : 'choice'}" data-act="heal" aria-pressed="${!!ui.heal}">🌿 ${esc(t('healGo'))} ${ui.heal ? '✓' : ''}</button></div>` : '') : `<p class="muted">${esc(t('waitPack'))}</p>`;
+    if (P.poison) h += `<h3>${esc(t('poisonQ'))}</h3>${choices([{ id: 'none', label: t('nobody') }, ...al.filter((p) => p.id !== S.me.id).map((p) => ({ id: p.id, label: p.name }))])}`;
+    return h + `<button class="primary" data-act="potion">${esc(t('confirm'))}</button>`;
+  }
+  if (S.me.role === 'oathkeeper' && m.needs) {
+    const b = ui.bind || [];
+    return `<h3>${esc(t('bindQ'))}</h3><div class="choices">${al.map((p) => `<button class="choice row ${b.includes(p.id) ? 'selected' : ''}" data-bind="${p.id}" aria-pressed="${b.includes(p.id)}">${esc(nm(p))}<span aria-hidden="true">${b.includes(p.id) ? '✓' : '○'}</span></button>`).join('')}</div><button class="primary" data-act="bindGo" ${b.length === 2 ? '' : 'disabled'}>${esc(t('bindGo'))}</button>`;
+  }
+  if (S.me.role === 'oathkeeper' && m.bind) return `<div class="done">✓ ${esc(t('bound', { a: pName(m.bind[0]), b: pName(m.bind[1]) }))}</div>`;
+  return '';
+}
 function nightView() {
+  const rb = roleNightBlock();
   return [
     ['ph', phaseBar(t('nightN', { n: S.round }))],
-    ['h', `<h2>${esc(t('sleeps'))}</h2><p class="muted">${esc(t('sleepsText'))}</p>`],
-    ['map', villageMap(S.groups)],
+    ['h', `<h2>${esc(rb ? roleName(S.me.role, S.me.variant) : t('sleeps'))}</h2><p class="muted">${esc(rb ? t('ab.' + S.me.role) : t('sleepsText'))}</p>`],
+    ['rb', rb ? `<div class="stack">${rb}</div>` : ''],
+    ['map', `${rb ? `<p class="muted">${esc(t('whereTonight'))}</p>` : ''}${villageMap(S.groups)}`],
     ['actions', `<button class="secondary" data-act="mycard">${esc(t('role'))}</button>`],
   ];
 }
@@ -262,16 +316,39 @@ function packView() {
     ['actions', doneAll ? `<div class="done">✓ ${esc(t('recorded'))}</div>` : `<button class="primary" data-act="packGo" ${(P.myActor || sel.actor) && (P.myTarget || sel.target) ? '' : 'disabled'}>${esc(t('confirmVictim'))}</button>`],
   ];
 }
+const deathLine = (d) => `<div class="panel death"><img src="img/cards/${d.role}-${d.variant === 'f' ? 'f' : 'm'}.webp" alt=""><div><strong>${esc(t('cause.' + d.cause, { name: d.name }))}</strong><p class="muted">${esc(t('roleIs', { role: roleName(d.role, d.variant) }))}</p></div></div>`;
 function dawnView() {
   const d = S.dawn || { deaths: [], trails: [] };
-  const title = d.deaths.length ? d.deaths.map((x) => t('killed', { name: x.name })).join(' ') : t('noKill');
+  const title = d.deaths.length ? t('dawnDeaths', { n: d.deaths.length }) : t('noKill');
   const tr = S.trails.filter((x) => d.trails.includes(x.n)).at(-1);
   return [
     ['ph', phaseBar(t('dawnN', { n: d.round }))],
     ['hero', `<div class="hero compact"><h2>${esc(title)}</h2></div>`],
-    ['role', d.deaths.length ? `<p class="center muted">${esc(t('roleIs', { role: roleName(d.deaths[0].role) }))}</p>` : ''],
+    ['deaths', d.deaths.map(deathLine).join('') + (d.saved ? `<p class="center muted">🛡 ${esc(t('savedNight'))}</p>` : '')],
     ['tr', tr ? `<div class="panel fact"><strong>${esc(t('hintTitle'))}</strong><p class="muted">${esc(hintText(tr))}</p></div>${villageMap(S.groups, hintPlaces(tr))}` : ''],
     ['actions', `<p class="foot-note">${esc(t('toBoard'))} …</p>`],
+  ];
+}
+function shotView() {
+  const mine = S.shooter === S.me.id;
+  const opts = S.players.filter((p) => p.alive).map((p) => ({ id: p.id, label: p.name }));
+  opts.push({ id: 'skip', label: t('nobody') });
+  return [
+    ['ph', phaseBar(t('trackerTurn'))],
+    ['h', `<h2>${esc(mine ? t('shotQ') : t('shotWait', { name: pName(S.shooter) }))}</h2><p class="muted">${esc(t('ab.tracker'))}</p>`],
+    ['list', mine ? choices(opts) : ''],
+    ['actions', mine ? `<button class="primary" data-act="shoot" ${ui.sel ? '' : 'disabled'}>${esc(t('confirm'))}</button>` : `<p class="foot-note">…</p>`],
+  ];
+}
+function tieView() {
+  const T = S.tie || { cands: [] };
+  const opts = T.cands.map((id) => ({ id, label: pName(id) }));
+  opts.push({ id: 'skip', label: t('nobodyOut') });
+  return [
+    ['ph', phaseBar(t('bellTurn'))],
+    ['h', `<h2>${esc(T.mine ? t('tieQ') : t('tieWait'))}</h2><p class="muted">${esc(t('tieList', { names: T.cands.map(pName).join(', ') }))}</p>`],
+    ['list', T.mine ? choices(opts) : ''],
+    ['actions', T.mine ? `<button class="primary" data-act="tiebreak" ${ui.sel ? '' : 'disabled'}>${esc(t('confirm'))}</button>` : `<p class="foot-note">…</p>`],
   ];
 }
 function hintsBlock() {
@@ -286,9 +363,10 @@ function boardView() {
   return [
     ['ph', phaseBar(t('discuss'))],
     ['hints', hintsBlock()],
+    ['shot', S.dawn && S.dawn.shot && S.dawn.round === S.round ? S.dawn.shot.deaths.map(deathLine).join('') : ''],
     ['chat', chatLog(S.chat, t('noMsgs'))],
     ['say', sayBox()],
-    ['actions', `<button class="secondary" data-act="ready">${esc(S.me.ready ? t('readyVote') : t('toVote'))} · ${esc(t('readyN', { a: readyN, b: al.length }))}</button>`],
+    ['actions', `${S.power && S.power.ready && S.me.role === 'oracle' && S.trails.at(-1)?.round === S.round && !S.trails.at(-1)?.ruledOut ? `<button class="secondary" data-act="rule">🔮 ${esc(t('ruleBtn'))}</button>` : ''}<button class="secondary" data-act="ready">${esc(S.me.ready ? t('readyVote') : t('toVote'))} · ${esc(t('readyN', { a: readyN, b: al.length }))}</button>`],
   ];
 }
 // под всяко име: кой е гласувал за него
@@ -316,11 +394,13 @@ function voteView() {
 }
 function resultView() {
   const r = S.result || { deaths: [], votes: [] };
-  const title = r.deaths.length ? t('votedOut', { name: r.deaths.map((x) => x.name).join(', ') }) : (r.tie ? t('tied') + ' ' : '') + t('nobodyOut');
+  const out = r.deaths.filter((d) => d.cause === 'vote');
+  const title = out.length ? t('votedOut', { name: out.map((x) => x.name).join(', ') }) : (r.tie ? t('tied') + ' ' : '') + t('nobodyOut');
   const votes = Object.fromEntries(r.votes.map((v) => [v.voter, v.target]));
   return [
     ['ph', phaseBar(t('result'))],
-    ['h', `<h2>${esc(title)}</h2>${r.deaths.length ? `<p class="muted">${esc(t('roleIs', { role: roleName(r.deaths[0].role) }))}</p>` : ''}`],
+    ['h', `<h2>${esc(title)}</h2>${r.bell ? `<p class="muted">🔔 ${esc(t('bellDone'))}</p>` : ''}`],
+    ['deaths', r.deaths.map(deathLine).join('')],
     ['list', voteRows(votes, { also: r.deaths.map((d) => d.id) })],
     ['actions', `<p class="foot-note">${esc(t('nextNight'))}</p>`],
   ];
@@ -342,7 +422,7 @@ function endView() {
   return [
     ['ph', phaseBar(t('endTitle'), false)],
     ['hero', `<div class="hero compact"><h2>${esc(t(S.winner === 'village' ? 'villageWin' : 'packWin'))}</h2></div>`],
-    ['roles', `<div class="panel"><h3>${esc(t('rolesRevealed'))}</h3><p class="muted">${esc(wolves.join(', '))} · ${esc(t('werewolf'))}</p><div class="names" style="margin-top:6px">${S.players.map((p) => `<span class="${p.alive ? '' : 'dead'}">${esc(p.name)} <span class="role-badge ${p.role}">${esc(roleName(p.role))}</span></span>`).join('')}</div></div>`],
+    ['roles', `<h3>${esc(t('rolesRevealed'))}</h3><div class="deck">${S.players.map((p) => `<button class="deck-tile ${p.alive ? '' : 'gone'}" data-card="${p.role}|${p.variant}"><img src="img/cards/${p.role}-${p.variant === 'f' ? 'f' : 'm'}.webp" alt=""><span>${esc(p.name)}</span><small class="role-badge ${p.role}">${esc(roleName(p.role, p.variant))}</small></button>`).join('')}</div>`],
     ['chat', chatLog(S.chat, t('noMsgs'))],
     ['say', sayBox()],
     ['actions', S.isPublic
@@ -361,12 +441,20 @@ function menuSheet() {
     ${S ? `<button data-act="exit">${esc(S.phase === 'lobby' ? t('leaveRoom') : t('exitGame'))}</button>` : ''}<button class="secondary" data-act="close">${esc(t('close'))}</button>`);
 }
 function playersSheet() {
-  openSheet(`<h3>${esc(t('players'))}</h3>${S.players.map((p) => `<div class="panel row"><span class="${p.alive ? '' : 'dead'}">${esc(p.name)}${p.id === S.me.id ? ' ' + esc(t('you')) : ''}${p.role && (p.id !== S.me.id || !p.alive) ? ` <span class="role-badge ${p.role}">${esc(roleName(p.role))}</span>` : ''}${p.connected ? '' : ' · ⚠'}</span>
+  openSheet(`<h3>${esc(t('players'))}</h3>${S.players.map((p) => `<div class="panel row"><span class="${p.alive ? '' : 'dead'}">${esc(p.name)}${p.id === S.me.id ? ' ' + esc(t('you')) : ''}${p.role && (p.id !== S.me.id || !p.alive) ? ` <span class="role-badge ${p.role}">${esc(roleName(p.role, p.variant))}</span>` : ''}${p.connected ? '' : ' · ⚠'}</span>
     ${p.id !== S.me.id ? `<span class="btns row"><button data-mute="${p.id}">${esc(ui.muted.has(p.id) ? t('unmute') : t('mute'))}</button><button data-report="${p.id}">${esc(t('report'))}</button></span>` : ''}</div>`).join('')}
     <button class="secondary" data-act="close">${esc(t('close'))}</button>`);
 }
 function cardSheet() {
-  openSheet(`<h3>${esc(t('role'))}</h3><button class="card" data-hold aria-label="${esc(t('hold'))}"><img src="img/cards/card-back.webp" alt="" data-back><img src="img/cards/${S.me.role}.webp" alt="" data-face hidden></button><p class="center muted">${esc(t('hold'))}</p><button class="secondary" data-act="close">${esc(t('close'))}</button>`);
+  const P = S.power || {};
+  const extra = [
+    S.partner ? `💞 ${t('partner', { name: pName(S.partner) })}` : '',
+    S.bound ? `💞 ${t('bound', { a: pName(S.bound[0]), b: pName(S.bound[1]) })}` : '',
+    S.me.role === 'herbalist' ? `🌿 ${t('potions', { heal: P.heal ? '✓' : '✗', poison: P.poison ? '✓' : '✗' })}` : '',
+    S.me.role === 'scout' ? (P.charm ? t('charmOn') : t('charmOff')) : '',
+    (S.me.role === 'oracle' || S.me.role === 'bellkeeper') ? (P.ready ? t('powerReady') : t('powerUsed')) : '',
+  ].filter(Boolean).map((x) => `<p class="center muted">${esc(x)}</p>`).join('');
+  openSheet(`<h3>${esc(t('role'))}</h3>${holdCard()}<p class="center muted">${esc(t('hold'))}</p>${extra}<button class="secondary" data-act="close">${esc(t('close'))}</button>`);
 }
 
 // ------------------------------------------------------------ събития
@@ -384,7 +472,10 @@ document.addEventListener('click', async (e) => {
   if ((el = g('[data-bplayer]'))) { ui.build.player = el.dataset.bplayer; ui.build.fact = null; return render(); }
   if ((el = g('[data-fact]'))) { ui.build.fact = Number(el.dataset.fact); return render(); }
   if ((el = g('[data-reply]'))) { await act('reply', { arg: el.dataset.reply, kind: el.dataset.kind }); return; }
-  if ((el = g('[data-set]')) && S && S.me.isHost) { act('settings', { settings: { [el.dataset.set]: Number(el.dataset.val) } }); return; }
+  if ((el = g('[data-set]')) && S && S.me.isHost) { const k = el.dataset.set; act('settings', { settings: { [k]: k === 'special' ? el.dataset.val === '1' : Number(el.dataset.val) } }); return; }
+  if ((el = g('[data-var]'))) { LS.set('var', el.dataset.var); if (S && S.phase === 'lobby') act('variant', { variant: el.dataset.var }); if (el.closest('.sheet')) deckSheet(); return render(); }
+  if ((el = g('[data-bind]')) && !el.disabled) { const id = el.dataset.bind; const b = ui.bind || (ui.bind = []); const i = b.indexOf(id); if (i >= 0) b.splice(i, 1); else { b.push(id); if (b.length > 2) b.shift(); } return render(); }
+  if ((el = g('[data-card]'))) { const [r, v] = el.dataset.card.split('|'); openSheet(`${roleCard(r, v, 'big')}<button class="secondary" data-act="close">${esc(t('close'))}</button>`); return; }
   if ((el = g('[data-mute]'))) { const id = el.dataset.mute; ui.muted.has(id) ? ui.muted.delete(id) : ui.muted.add(id); LS.set('mute:' + S.code, JSON.stringify([...ui.muted])); playersSheet(); return render(); }
   if ((el = g('[data-report]'))) { if (await act('report', { target: el.dataset.report })) toast(t('reported')); return; }
   const b = g('[data-act]'); if (!b || b.disabled) return;
@@ -402,7 +493,7 @@ document.addEventListener('click', async (e) => {
       const code = ($('#cd')?.value || '').trim().toUpperCase();
       if (b.dataset.act === 'join' && code.length !== 4) { toast(t('enterCode')); return; }
       if (ui.busy) return; ui.busy = true;
-      try { const r = b.dataset.act === 'create' ? await api('/api/create', { name }) : await api('/api/join', { name, code }); history.replaceState(null, '', location.pathname); ui.view = 'room'; connect(r.code); } catch (err) { toast(err.message); } finally { ui.busy = false; }
+      try { const r = b.dataset.act === 'create' ? await api('/api/create', { name, variant: myVar() }) : await api('/api/join', { name, code, variant: myVar() }); history.replaceState(null, '', location.pathname); ui.view = 'room'; connect(r.code); } catch (err) { toast(err.message); } finally { ui.busy = false; }
       break;
     }
     case 'share': {
@@ -418,6 +509,14 @@ document.addEventListener('click', async (e) => {
     case 'rematch': act('rematch'); break;
     case 'again': { const ql = S?.lang || lang; leaveLocal(); joinQueue(ql); break; }
     case 'menu': menuSheet(); break;
+    case 'deck': deckSheet(); break;
+    case 'guard': if (ui.sel) act('guard', { target: ui.sel }); break;
+    case 'heal': ui.heal = !ui.heal; render(); break;
+    case 'potion': act('potion', { heal: !!ui.heal, poison: ui.sel && ui.sel !== 'none' ? ui.sel : null }); break;
+    case 'bindGo': if (ui.bind && ui.bind.length === 2) act('bind', { players: ui.bind }); break;
+    case 'shoot': if (ui.sel) act('shoot', { target: ui.sel }); break;
+    case 'tiebreak': if (ui.sel) act('tiebreak', { target: ui.sel }); break;
+    case 'rule': confirmSheet(t('ruleQ'), () => act('rule'), t('ruleGo')); break;
     case 'players': playersSheet(); break;
     case 'mycard': cardSheet(); break;
     case 'rules': openSheet(`<h3>${esc(t('rules'))}</h3><div class="rules">${t('rulesHtml')}</div><button class="secondary" data-act="close">${esc(t('close'))}</button>`); break;

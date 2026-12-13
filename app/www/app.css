@@ -1,5 +1,5 @@
 /* Стилът е пренесен от design/style.css (макета „Вълчи вот“), без страничната навигация на макета. */
-:root { color-scheme: dark; --base: #101721; --panel: #192333; --fine: #38475b; --ink: #f4ecdb; --dim: #b6c2d0; --accent: #f2ba83; --red: #9c3935; --silver: #c7d3de; --bg: #0b111a; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
+:root { color-scheme: dark; --base: #14151b; --panel: #1e2029; --fine: #3b3a42; --ink: #f6eee0; --dim: #c7bdad; --accent: #dfc184; --clue: #aebfe2; --red: #9c3935; --silver: #c9b88f; --bg: #0e0f13; --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
 body { font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overscroll-behavior: none; }
@@ -26,10 +26,10 @@ a { color: var(--accent); }
 .hero.compact { height: 170px; }
 .hero.compact h2 { font-size: 32px; }
 .panel { background: var(--panel); border: 1px solid var(--fine); border-radius: 10px; padding: 12px; }
-.fact { border-left: 3px solid var(--accent); }
+.fact { border-left: 3px solid var(--clue); background: #1c2230; }
 .panel p + p, .panel h3 + p, .panel .pill + h3 { margin-top: 5px; }
 .actions { display: grid; gap: 8px; margin-top: auto; padding-top: 6px; }
-.primary { background: var(--red); border-color: #d28375; font-weight: 700; text-align: center; }
+.primary { background: linear-gradient(180deg, #f1d8a1, #c8a05e); border-color: #f1d8a1; color: #21180c; font-weight: 700; text-align: center; }
 .secondary { text-align: center; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pill { font-size: 12px; color: var(--accent); letter-spacing: .04em; }
@@ -75,17 +75,17 @@ label span { font-size: 13px; color: var(--dim); }
 .blk:empty { display: none; }
 
 /* карта на селото */
-.map { position: relative; height: 330px; margin: 4px 0; border: 1px solid var(--fine); border-radius: 12px; background: radial-gradient(circle at 50% 50%, #233046 0, #172131 70%); overflow: hidden; }
+.map { position: relative; height: 330px; margin: 4px 0; border: 1px solid var(--fine); border-radius: 12px; background: radial-gradient(circle at 50% 50%, #262833 0, #17181f 70%); overflow: hidden; }
 .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.map path { stroke: #3e4f66; stroke-width: 1.6; fill: none; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.map path { stroke: #4a4752; stroke-width: 1.6; fill: none; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
 .spot { position: absolute; transform: translate(-50%, -50%); width: 31%; min-height: 50px; background: var(--panel); border: 1px solid var(--fine); border-radius: 10px; padding: 5px 6px; display: grid; gap: 1px; text-align: center; font-size: 12.5px; line-height: 1.25; }
 .spot b { font: 700 12px system-ui; color: var(--dim); }
 .spot span { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spot .me { color: var(--accent); }
 .spot .dead { text-decoration: line-through; color: var(--dim); font-weight: 400; }
 .map.has-hi .spot { opacity: .45; }
-.map.has-hi .spot.hi { opacity: 1; border: 2px solid var(--accent); box-shadow: 0 0 16px #f2ba8366; }
-.map.has-hi .spot.hi b { color: var(--accent); }
+.map.has-hi .spot.hi { opacity: 1; border: 2px solid var(--clue); box-shadow: 0 0 16px #aebfe266; }
+.map.has-hi .spot.hi b { color: var(--clue); }
 details summary { cursor: pointer; list-style: none; }
 details summary::-webkit-details-marker { display: none; }
 details[open] summary { margin-bottom: 8px; }
@@ -104,3 +104,33 @@ details[open] summary { margin-bottom: 8px; }
 .vrow .n { color: #ff9c8a; font-size: 13px; letter-spacing: .05em; }
 .vrow .by { font-size: 13px; color: var(--dim); }
 @media (max-width: 360px) { .map { height: 300px; } .spot { font-size: 11.5px; padding: 4px; } }
+
+/* TCG карта: портрет + ивица с име + отбор и умение като текст */
+.card { width: 230px; max-width: 76%; border-radius: 12px; }
+.card > div[data-face] { height: 100%; }
+.card .tcard { height: 100%; }
+.card .tcard img { height: 100%; aspect-ratio: auto; }
+.tcard { position: relative; border: 1px solid var(--silver); border-radius: 12px; overflow: hidden; background: #111218; box-shadow: inset 0 0 0 3px #14151b, inset 0 0 0 4px #6e5a36; }
+.card .tcard { border: 0; border-radius: 0; }
+.tcard img { display: block; width: 100%; aspect-ratio: 2/3; object-fit: cover; }
+.tcard .tc-text { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 10px 10px; background: linear-gradient(0deg, #101117f2 62%, transparent); text-align: center; display: grid; gap: 3px; }
+.tc-name { font: 700 18px/1.15 Georgia, serif; color: var(--ink); border: 1px solid #6e5a36; background: #14151bd9; border-radius: 6px; padding: 4px 6px; }
+.tc-fac { font: 700 10.5px/1.4 system-ui; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.tc-fac.pack { color: #ff9c8a; }
+.tcard p { font-size: 12.5px; line-height: 1.35; color: var(--dim); text-align: center; }
+.tcard.big { max-width: 330px; margin: 0 auto; width: 100%; }
+.tcard.big .tc-name { font-size: 22px; } .tcard.big p { font-size: 14px; }
+.deck { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.deck-tile { padding: 4px; display: grid; gap: 3px; text-align: center; font-size: 12.5px; line-height: 1.2; }
+.deck-tile img { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 6px; }
+.deck-tile small { justify-self: center; font-size: 10.5px; }
+.deck-tile.gone img { filter: grayscale(.85) brightness(.6); }
+.varp { display: flex; gap: 12px; align-items: center; }
+.varp img { width: 70px; aspect-ratio: 2/3; object-fit: cover; border-radius: 6px; border: 1px solid var(--silver); }
+.varp .stack { flex: 1; }
+.death { display: flex; gap: 10px; align-items: center; }
+.death img { width: 54px; aspect-ratio: 2/3; object-fit: cover; border-radius: 6px; border: 1px solid var(--fine); filter: grayscale(.5); }
+.role-badge.werewolf { border-color: #d28375; color: #ffb3a6; }
+.role-badge:not(.werewolf):not(.villager) { border-color: #6e5a36; color: var(--accent); }
+.vrow .n { color: #ff9c8a; }
+.hero { background: linear-gradient(0deg, var(--base), transparent 90%), url('img/bell-dawn.webp') center/cover; }

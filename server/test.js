@@ -46,7 +46,8 @@ async function privateRoom(n) {
   const room = rooms.get(code);
   return { cs, code, room, phase: () => room.phase, byRole: (r) => cs.filter((c) => room.players.find((p) => p.token === c.token).role === r) };
 }
-async function toNight(g) {
+async function toNight(g, special = false) {
+  if (!special) await g.cs[0].must('settings', { settings: { special: false } }); // основните тестове: само Жители и Вълци
   await g.cs[0].must('start');
   await waitFor(() => g.phase() === 'roles');
   for (const c of g.cs) await c.must('ready');

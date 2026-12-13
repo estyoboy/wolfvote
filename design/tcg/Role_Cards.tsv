@@ -1,0 +1,10 @@
+id	bg_m	bg_f	en	faction	bg_ability	en_ability
+werewolf	Звяр от глутницата	Звяр от глутницата	Pack Beast	pack	Гласувай с глутницата за извършител и от втората нощ за цел.	Vote with the pack for an actor and, from Night 2, a target.
+villager	Жител	Жителка	Villager	village	Разглеждай следите, защитавай или обвинявай и гласувай.	Review the clues, defend or accuse, and vote.
+oracle	Четец на следи	Четачка на следи	Trail Reader	village	От Ден 2 можеш веднъж да изключиш едното място от текуща следа. Уточнението е публично и анонимно.	From Day 2, rule out one location from a current clue once per match. The finding is public and anonymous.
+warden	Нощен страж	Нощна стражарка	Night Warden	village	От Нощ 2 пази един играч от нападение. Сменяй целта, ако си пазил предишната нощ.	From Night 2, protect one player from an attack. Change your target if you protected someone last night.
+tracker	Следотърсач	Следотърсачка	Tracker	village	Ако отпаднеш пряко от нападение на глутницата, избери още един играч, който да отпадне.	If a pack attack directly eliminates you, choose one more player to eliminate.
+herbalist	Билкар	Билкарка	Herbalist	village	Имаш една лечебна отвара за жертва на нападение и една отровна за друг играч.	You have one healing potion for an attack victim and one poison potion for another player.
+oathkeeper	Пазител на обета	Пазителка на обета	Oathkeeper	village	Свържи двама играчи през първата нощ. Ако единият отпадне, отпада и другият.	Bind two players on the first night. If either is eliminated, the other is eliminated too.
+scout	Червен плащ	Червен плащ	Redcloak	village	Амулетът ти спира първото нападение срещу теб, което не е спряно от Стража.	Your charm stops the first attack against you that the Warden does not stop.
+bellkeeper	Камбанар	Камбанарка	Bellkeeper	village	Веднъж в партията разреши равенство, ако остава точно едно място за отпадане.	Break one tie per match when exactly one elimination slot remains.
