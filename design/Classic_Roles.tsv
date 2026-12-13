@@ -1,0 +1,10 @@
+asset	old_role	bg	en	bg_ability	en_ability
+werewolf	Върколак	Върколак	Werewolf	През нощта гласувай с глутницата за една жертва.	At night, vote with your pack to choose a target.
+villager	Селянин	Жител	Villager	Обсъждаш и гласуваш през деня.	Discuss and vote during the day.
+oracle	Гадателка	Оракул	Oracle	Избери играч и научи насаме дали е върколак.	Choose a player and privately learn whether they are a werewolf.
+warden	Лечител	Нощен страж	Night Warden	Избери кого да предпазиш от нощното нападение.	Choose a player to protect from the night attack.
+tracker	Ловец	Следотърсач	Tracker	Когато умението ти се активира при отпадане, посочи още един играч, който да отпадне.	When eliminated under your role’s trigger, choose another player to eliminate.
+herbalist	Вещица	Билкарка	Herbalist	Имаш една лечебна и една отровна отвара за партията.	You have one healing potion and one poison potion per match.
+oathkeeper	Купидон	Пазител на обета	Oathkeeper	През първата нощ свържи двама играчи. Ако единият отпадне, отпада и другият.	On the first night, bind two players. If either is eliminated, the other is eliminated too.
+scout	Червената шапчица	Червен плащ	Redcloak	Умението се показва според правилата на класическия режим.	Show this ability according to the classic rules.
+bellkeeper	Кмет	Камбанар	Bellkeeper	При равенство гласът ти може да реши вота.	Your vote can break a tie.

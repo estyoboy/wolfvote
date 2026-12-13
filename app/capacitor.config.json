@@ -1,0 +1,9 @@
+{
+  "appId": "bg.wolfvote.app",
+  "appName": "Вълчи вот",
+  "webDir": "www",
+  "backgroundColor": "#101721",
+  "server": {
+    "androidScheme": "https"
+  }
+}
