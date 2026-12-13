@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test-rules.js && node test.js && node test-roles.js && node test-classic.js",
+    "test": "node test-rules.js && node test.js && node test-roles.js && node test-bots.js && node test-classic.js",
     "model": "python3 ../design/model.py"
   },
   "engines": {

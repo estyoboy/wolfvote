@@ -149,3 +149,31 @@ details[open] summary { margin-bottom: 8px; }
 .plist .off { opacity: .55; }
 .vrow .by { display: grid; gap: 1px; }
 @media (max-width: 350px) { .pin { font-size: 9.5px; } }
+
+/* профил, рамки, урок, фрази */
+.profbtn { width: 100%; }
+.xpbar { height: 8px; background: var(--fine); border-radius: 4px; overflow: hidden; }
+.xpbar i { display: block; height: 100%; background: linear-gradient(90deg, #c8a05e, #f1d8a1); }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { display: grid; text-align: center; gap: 2px; } .stat b { font: 700 22px Georgia, serif; color: var(--accent); } .stat span { font-size: 12px; color: var(--dim); }
+.rolestats { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; } .rolestats li { display: flex; justify-content: space-between; }
+.frames { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.frame-pick { padding: 4px; display: grid; gap: 4px; text-align: center; font-size: 12px; }
+.frame-pick img { width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 6px; }
+.frame-pick.selected { outline: 2px solid var(--accent); outline-offset: 2px; }
+.frame-pick:disabled img { filter: grayscale(1) brightness(.5); }
+/* рамки на картите */
+.frame-gold img, .tcard.frame-gold { border-color: #c9b88f; }
+.frame-silver img, .tcard.frame-silver { border-color: #dfe6ee; box-shadow: inset 0 0 0 3px #14151b, inset 0 0 0 4px #9aa6b3, 0 0 12px #dfe6ee44; }
+.frame-moon img, .tcard.frame-moon { border-color: #b7d3ff; box-shadow: inset 0 0 0 3px #14151b, inset 0 0 0 4px #6f8fc4, 0 0 14px #b7d3ff55; }
+.frame-crimson img, .tcard.frame-crimson { border-color: #e06a5f; box-shadow: inset 0 0 0 3px #14151b, inset 0 0 0 4px #9c3935, 0 0 14px #e06a5f55; }
+.frame-thorn img, .tcard.frame-thorn { border-color: #7fae6a; box-shadow: inset 0 0 0 3px #14151b, inset 0 0 0 4px #4d6b3e, 0 0 14px #7fae6a44; }
+.frame-royal img, .tcard.frame-royal { border-color: #f1d8a1; box-shadow: inset 0 0 0 3px #14151b, inset 0 0 0 5px #e5c88f, 0 0 18px #f1d8a188; }
+.deck-tile img, .frame-pick img { border: 2px solid; }
+.xpgain { text-align: center; border-color: var(--accent); }
+.tut { border-color: var(--accent); background: #2a2417; font-size: 14px; }
+.phrases { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.phrases .chip { flex: 0 0 auto; min-height: 34px; font-size: 13px; }
+.mini { min-height: 26px; padding: 0 8px; font-size: 12px; margin-left: 6px; }
+.btnlink { display: block; text-align: center; padding: 11px; border-radius: 8px; border: 1px solid #5865f2; background: #2b2f5e; color: #e4e7ff; text-decoration: none; font-weight: 700; }
+.sus { margin-top: 4px; font-weight: 700; }

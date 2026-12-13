@@ -553,3 +553,41 @@ Object.assign(window.I18N.en, {
 });
 window.I18N.bg.rulesHtml += '<p><b>Роли.</b> Освен Жители и Върколаци в партията има специални роли според броя играчи — виж „Всички карти“. Всеки вижда само своята карта.</p>';
 window.I18N.en.rulesHtml += '<p><b>Roles.</b> Besides Villagers and Werewolves, special roles join depending on the player count — see “All cards”. Everyone sees only their own card.</p>';
+
+// Профил, рамки, урок, ботове, гласов чат, бързи фрази, следа с трима
+Object.assign(window.I18N.bg, {
+  profile: 'Профил', levelN: 'Ниво {n}', toNext: 'Още {n} XP до следващото ниво', games: 'Игри', wins: 'Победи', streak: 'Дни подред',
+  byRole: 'Победи по роли', noGames: 'Още нямаш изиграни партии.', frames: 'Рамки на картата', framesHint: 'Отключват се с нивата. Другите виждат рамката ти при разкриването.',
+  'frame.gold': 'Златна', 'frame.silver': 'Сребърна', 'frame.moon': 'Лунна', 'frame.crimson': 'Кървава', 'frame.thorn': 'Тръни', 'frame.royal': 'Кралска', lockedLv: '🔒 Ниво {n}',
+  youWon: '🏆 Победа!', youLost: 'Загуба — следващия път!', levelUp: 'Ново ниво {n}!',
+  tutorial: 'Урок (срещу ботове)', fillIn: 'Ако няма достатъчно хора, допълваме с ботове след', addBot: 'Добави бот', removeBot: 'Махни бота',
+  voice: 'Гласов чат', voiceHint: 'Постави линк към Discord, Google Meet или друг гласов чат — всички ще видят бутон.', voiceJoin: 'Влез в гласовия чат', voiceBad: 'Линкът трябва да започва с https://', save: 'Запази', saved: 'Запазено.',
+  'ph.sus': 'Подозирам', 'ph.trust': 'Вярвам на', 'ph.was': 'Бях при', 'ph.notme': 'Не съм аз!', 'ph.vote': 'Да гласуваме',
+  'say.sus': 'Подозирам {p}.', 'say.trust': 'Вярвам на {p}.', 'say.was': 'Бях при {place}.', 'say.notme': 'Не съм аз! Аз съм от селото.', 'say.vote': 'Да гласуваме!',
+  hintTrio: 'Вълкът е един от тези трима:', hintTwo: 'Проверено: вълкът е един от тези двама:',
+  'tut.roles': 'Това е твоята карта. Задръж я, за да я видиш — никой друг не я вижда. Тук си Жител: твоята задача е да откриеш Върколака.',
+  'tut.night': 'Нощ е. Вълкът избира жертва. Виж на картата кой къде е — после това ще е важно.',
+  'tut.dawn': 'Сутрин научаваш кой е нападнат. Двете светещи места са подсказката: вълкът е бил на едно от тях.',
+  'tut.discuss': 'Обсъдете в чата. Използвай бързите фрази или пиши. Подозирай тези, които са били на местата от следата.',
+  'tut.vote': 'Гласувай за най-подозрителния. Под всяко име виждаш кой е гласувал за него.',
+  'tut.result': 'Виж ролята на изгонения. Ако не е бил вълкът — следва нова нощ с нова следа.',
+  'tut.end': 'Край на урока! Вече знаеш как се играе — опитай Бърза игра или стая с приятели.',
+});
+Object.assign(window.I18N.en, {
+  profile: 'Profile', levelN: 'Level {n}', toNext: '{n} XP to the next level', games: 'Games', wins: 'Wins', streak: 'Day streak',
+  byRole: 'Wins by role', noGames: 'No matches played yet.', frames: 'Card frames', framesHint: 'Unlocked by level. Others see your frame at the reveal.',
+  'frame.gold': 'Gold', 'frame.silver': 'Silver', 'frame.moon': 'Moon', 'frame.crimson': 'Crimson', 'frame.thorn': 'Thorns', 'frame.royal': 'Royal', lockedLv: '🔒 Level {n}',
+  youWon: '🏆 Victory!', youLost: 'Defeat — next time!', levelUp: 'New level {n}!',
+  tutorial: 'Tutorial (vs bots)', fillIn: 'If not enough people join, bots fill in after', addBot: 'Add a bot', removeBot: 'Remove bot',
+  voice: 'Voice chat', voiceHint: 'Paste a Discord, Google Meet or other voice link — everyone gets a button.', voiceJoin: 'Join voice chat', voiceBad: 'The link must start with https://', save: 'Save', saved: 'Saved.',
+  'ph.sus': 'I suspect', 'ph.trust': 'I trust', 'ph.was': 'I was at', 'ph.notme': 'Not me!', 'ph.vote': 'Let us vote',
+  'say.sus': 'I suspect {p}.', 'say.trust': 'I trust {p}.', 'say.was': 'I was at the {place}.', 'say.notme': 'Not me! I am with the village.', 'say.vote': 'Let us vote!',
+  hintTrio: 'The wolf is one of these three:', hintTwo: 'Checked: the wolf is one of these two:',
+  'tut.roles': 'This is your card. Hold it to see it — no one else can. You are a Villager: find the Werewolf.',
+  'tut.night': 'It is night. The wolf picks a victim. Note who is where on the map — it will matter.',
+  'tut.dawn': 'In the morning you learn who was attacked. The two lit places are the clue: the wolf was at one of them.',
+  'tut.discuss': 'Discuss in the chat. Use quick phrases or type. Suspect those who were at the clue places.',
+  'tut.vote': 'Vote for the most suspicious. Under each name you see who voted for them.',
+  'tut.result': 'See the role of the voted-out player. If it was not the wolf, a new night brings a new clue.',
+  'tut.end': 'Tutorial complete! Now try Quick play or a room with friends.',
+});

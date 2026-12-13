@@ -9,6 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const R = require('./rules.js');
 const classic = require('./classic.js'); // класическият режим с водещ (/api/rooms/…)
+const { makeBots } = require('./bots.js');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.resolve(process.env.WWW_DIR || path.join(__dirname, '..', 'app', 'www'));
@@ -18,6 +19,7 @@ const T = {
   roles: 12, dawn: 10, result: 10, readyCheck: 15, gather: 10, // секунди
   night: 45, discuss: 90, vote: 35, // по подразбиране; домакинът на частна стая може да ги смени
   abandon: 5 * 60, // ако никой от живите не се върне за 5 минути → стаята се закрива
+  fill: 30, // бърза игра: ако 30 сек няма 8 души, допълваме с ботове
 };
 const QUICK_MIN = 8; // бърза игра: започва при 8 в опашката…
 const QUICK_MAX = 16; // …и изчаква кратко да се съберат до 16
@@ -27,6 +29,8 @@ const LANGS = ['bg', 'en'];
 // Специални роли за селото — включват се по ред според броя играчи (винаги остават поне 2 обикновени Жители).
 const SPECIALS = ['warden', 'oracle', 'herbalist', 'tracker', 'scout', 'oathkeeper', 'bellkeeper'];
 const VARIANTS = ['m', 'f'];
+const FRAMES = ['gold', 'silver', 'moon', 'crimson', 'thorn', 'royal'];
+const cleanFrame = (f) => (FRAMES.includes(f) ? f : 'gold');
 const cleanVariant = (v) => (VARIANTS.includes(v) ? v : 'm');
 function roleList(n, special = true) {
   const w = R.wolfCount(Math.max(n, R.MIN_PLAYERS));
@@ -104,7 +108,8 @@ function resetGame(room) {
 
 const player = (room, id) => room.players.find((p) => p.id === id);
 const alive = (room) => room.players.filter((p) => p.alive);
-const online = (p) => p.connected > 0;
+const online = (p) => p.bot || p.connected > 0;
+const humans = (room) => room.players.filter((p) => !p.bot);
 const wolvesAlive = (room) => alive(room).filter((p) => p.role === 'werewolf');
 const villagersAlive = (room) => alive(room).filter((p) => p.role !== 'werewolf'); // всички от селото
 const roleAlive = (room, r) => alive(room).find((p) => p.role === r) || null;
@@ -121,6 +126,7 @@ function setPhase(room, phase, seconds) {
   // Таймерът и последното действие могат да дойдат едновременно: фазата се приключва само веднъж (по ключ).
   if (seconds) room.timer = setTimeout(() => { if (room.phaseKey === key) onTimeout(room); }, seconds * 1000 + 250);
   broadcast(room);
+  if (BOT) BOT.schedule(room);
 }
 // Приключва текущата фаза точно веднъж, без значение дали я вика таймерът или последното действие.
 function closePhase(room, phase, fn) {
@@ -232,12 +238,17 @@ function resolveNight(room) {
   if (hit) {
     const num = room.trails.length + 1;
     const actorGroup = room.groups.find((g) => g.members.includes(hit.actor));
-    room.secret[num] = actorGroup ? actorGroup.place : null; // никога не се праща към клиент
-    // Публично: двете места (в случаен ред) и кой е бил там. Изпълнителят не се пази в публичните данни.
+    const present = room.groups.flatMap((g) => g.members);
+    // Четните нощи (при 5+ души): следа „трима заподозрени“ вместо две места — за разнообразие.
+    const pool = present.filter((id) => id !== hit.actor && id !== hit.target);
+    const trio = room.round % 2 === 0 && pool.length >= 2;
+    room.secret[num] = trio ? hit.actor : actorGroup ? actorGroup.place : null; // никога не се праща към клиент
+    // Публично: двете места (или тримата) в случаен ред. Изпълнителят не се пази в публичните данни.
     room.trails.push({
-      n: num, round: room.round,
-      places: hit.places.map((gi) => ({ place: room.groups[gi].place, members: room.groups[gi].members.slice() })),
-      present: room.groups.flatMap((g) => g.members),
+      n: num, round: room.round, kind: trio ? 'trio' : 'places',
+      places: trio ? [] : hit.places.map((gi) => ({ place: room.groups[gi].place, members: room.groups[gi].members.slice() })),
+      suspects: trio ? R.shuffle([hit.actor, ...R.shuffle(pool).slice(0, 2)]) : [],
+      present,
       victim: deaths.find((d) => d.cause === 'pack') || null,
       saved, ruledOut: null,
     });
@@ -362,13 +373,13 @@ function viewFor(room, me) {
   const ended = room.phase === 'end' || room.phase === 'closed';
   const wolf = me.role === 'werewolf';
   const v = {
-    serverNow: Date.now(), code: room.code, isPublic: room.isPublic, lang: room.lang,
+    serverNow: Date.now(), code: room.code, isPublic: room.isPublic, lang: room.lang, tutorial: !!room.tutorial,
     phase: room.phase, phaseEndsAt: room.phaseEndsAt, round: room.round, settings: room.settings,
     minPlayers: R.MIN_PLAYERS, maxPlayers: R.MAX_PLAYERS, wolves: R.wolfCount(Math.max(room.players.length, R.MIN_PLAYERS)),
     me: { id: me.id, name: me.name, alive: me.alive, isHost: room.hostId === me.id, role: inGame ? me.role : null, ready: room.ready.has(me.id), variant: me.variant || 'm' },
     lineup: roleList(Math.max(room.players.length, R.MIN_PLAYERS), room.settings.special !== false),
     players: room.players.map((p) => ({
-      id: p.id, name: p.name, alive: p.alive, connected: online(p), isHost: room.hostId === p.id, variant: p.variant || 'm',
+      id: p.id, name: p.name, alive: p.alive, connected: online(p), isHost: room.hostId === p.id, variant: p.variant || 'm', bot: !!p.bot, frame: p.frame || 'gold',
       role: ended || (inGame && !p.alive) || p.id === me.id || (inGame && wolf && p.alive && p.role === 'werewolf') ? p.role : null,
       ready: room.ready.has(p.id),
     })),
@@ -445,11 +456,13 @@ function act(room, me, a) {
       if ([60, 90, 120].includes(x.discuss)) s.discuss = x.discuss;
       if ([25, 35, 40].includes(x.vote)) s.vote = x.vote;
       if (typeof x.special === 'boolean') s.special = x.special;
+      if (typeof x.voice === 'string') { const v = x.voice.trim().slice(0, 200); s.voice = /^https:\/\/[^\s<>"']+$/.test(v) ? v : ''; }
       break;
     }
     case 'variant': // Мъж/Жена за портрета на картата — сменя се до старта
       if (room.phase !== 'lobby') fail('running');
       me.variant = cleanVariant(a.variant);
+      if (a.frame) me.frame = cleanFrame(a.frame);
       break;
     case 'start':
       if (room.isPublic || !isHost) fail('hostOnly');
@@ -541,9 +554,15 @@ function act(room, me, a) {
       const tr = room.trails.at(-1);
       if (!tr || tr.round !== room.round || tr.ruledOut) fail('noClue');
       const truth = room.secret[tr.n];
-      const other = tr.places.find((p) => p.place !== truth);
-      if (!other) fail('noClue');
-      tr.ruledOut = other.place;
+      if (tr.kind === 'trio') {
+        const innocent = R.shuffle(tr.suspects.filter((id) => id !== truth))[0];
+        if (!innocent) fail('noClue');
+        tr.ruledOut = innocent; // един невинен отпада от тримата
+      } else {
+        const other = tr.places.find((p) => p.place !== truth);
+        if (!other) fail('noClue');
+        tr.ruledOut = other.place;
+      }
       room.powers.oracle = false;
       break;
     }
@@ -627,13 +646,26 @@ function act(room, me, a) {
     case 'leave':
       if (room.phase !== 'lobby') fail('noLeave');
       room.players = room.players.filter((p) => p.id !== me.id);
-      if (room.hostId === me.id && room.players.length) room.hostId = room.players[0].id;
-      if (!room.players.length) { rooms.delete(room.code); return; }
+      if (!humans(room).length) { rooms.delete(room.code); return; }
+      if (room.hostId === me.id) room.hostId = humans(room)[0].id;
       break;
+    case 'addBot':
+      if (room.isPublic || !isHost || room.phase !== 'lobby') fail('hostOnly');
+      if (room.players.length >= R.MAX_PLAYERS) fail('full');
+      BOT.addBot(room);
+      break;
+    case 'removeBot': {
+      if (room.isPublic || !isHost || room.phase !== 'lobby') fail('hostOnly');
+      const b = player(room, a.id);
+      if (!b || !b.bot) fail('badTarget');
+      room.players = room.players.filter((p) => p !== b);
+      break;
+    }
     default: fail('unknown');
   }
   broadcastSoon(room);
 }
+const BOT = makeBots({ player, alive, act, rooms, scale: () => T.botScale || 1 });
 
 // ---------------------------------------------------------------- опашка за бърза игра
 // По една опашка за BG и EN. При 8+ чакащи изчакваме до 10 сек да станат до 16, после проверка за готовност 15 сек.
@@ -649,12 +681,21 @@ const lastRoom = new Map(); // token -> code (публична стая, в ко
 function qsend(token, data) { const r = qstreams.get(token); if (r) send(r, data); }
 function queueInfo(lang) {
   const q = queues[lang];
-  q.forEach((x, i) => qsend(x.token, { q: { lang, size: q.length, pos: i + 1, need: QUICK_MIN, max: QUICK_MAX } }));
+  q.forEach((x, i) => qsend(x.token, { q: { lang, size: q.length, pos: i + 1, need: QUICK_MIN, max: QUICK_MAX, fillAt: q.length ? q[0].joinedAt + T.fill * 1000 : null, serverNow: Date.now() } }));
 }
 
 function tickQueues() {
   for (const lang of LANGS) {
     const q = queues[lang];
+    if (q.length && q.length < QUICK_MIN && Date.now() - q[0].joinedAt >= T.fill * 1000) { // малко хора → допълваме с ботове
+      const members = q.splice(0);
+      gatherSince[lang] = null;
+      const m = { id: newId(), lang, members, bots: QUICK_MIN - members.length, confirmed: new Set(), endsAt: Date.now() + T.readyCheck * 1000, state: 'pending' };
+      matches.set(m.id, m);
+      m.timer = setTimeout(() => expireMatch(m), T.readyCheck * 1000 + 250);
+      readyInfo(m);
+      continue;
+    }
     if (q.length < QUICK_MIN) { gatherSince[lang] = null; continue; }
     if (!gatherSince[lang]) gatherSince[lang] = Date.now();
     if (q.length >= QUICK_MAX || Date.now() - gatherSince[lang] >= T.gather * 1000) {
@@ -685,9 +726,10 @@ function startMatch(m) {
   const room = createRoom({ isPublic: true, lang: m.lang });
   const names = pseudonyms(m.lang, m.members.length);
   m.members.forEach((x, i) => {
-    room.players.push({ id: newId(), token: x.token, name: names[i], alive: true, role: null, connected: 0, variant: x.variant || 'm' });
+    room.players.push({ id: newId(), token: x.token, name: names[i], alive: true, role: null, connected: 0, variant: x.variant || 'm', frame: x.frame || 'gold' });
     lastRoom.set(x.token, room.code);
   });
+  for (let i = 0; i < (m.bots || 0); i++) BOT.addBot(room);
   startGame(room);
   for (const x of m.members) qsend(x.token, { matched: { code: room.code } });
   matches.delete(m.id);
@@ -722,7 +764,7 @@ setInterval(() => {
   for (const [code, room] of rooms) {
     const inGame = !['lobby', 'end', 'closed'].includes(room.phase);
     if (inGame) {
-      const anyone = alive(room).some(online);
+      const anyone = room.players.some((p) => !p.bot && online(p));
       if (anyone) room.abandonedSince = null;
       else if (!room.abandonedSince) room.abandonedSince = now;
       else if (now - room.abandonedSince > T.abandon * 1000) { room.winner = null; setPhase(room, 'closed', 0); }
@@ -801,7 +843,7 @@ async function api(req, res, url) {
     if (p === '/api/queue/join') {
       const lang = LANGS.includes(body.lang) ? body.lang : 'bg';
       if (inMatch(token)) return json(res, 200, { ok: true });
-      if (!queued(token)) queues[lang].push({ token, joinedAt: Date.now(), variant: cleanVariant(body.variant) });
+      if (!queued(token)) queues[lang].push({ token, joinedAt: Date.now(), variant: cleanVariant(body.variant), frame: cleanFrame(body.frame) });
       queueInfo(lang);
       tickQueues();
       return json(res, 200, { ok: true });
@@ -814,11 +856,23 @@ async function api(req, res, url) {
       confirmMatch(m, token);
       return json(res, 200, { ok: true });
     }
+    if (p === '/api/tutorial') { // урок: частна стая с 5 бота, играчът е Жител
+      const name = cleanName(body.name) || (body.lang === 'en' ? 'Player' : 'Играч');
+      const room = createRoom({ isPublic: false, lang: LANGS.includes(body.lang) ? body.lang : 'bg' });
+      room.tutorial = true;
+      Object.assign(room.settings, { special: false, night: 55, discuss: 120, vote: 40 });
+      const me = { id: newId(), token, name, alive: true, role: null, connected: 0, variant: cleanVariant(body.variant), frame: cleanFrame(body.frame) };
+      room.players.push(me); room.hostId = me.id;
+      for (let i = 0; i < 5; i++) BOT.addBot(room);
+      startGame(room);
+      if (me.role === 'werewolf') { const v = room.players.find((x) => x.bot && x.role === 'villager'); v.role = 'werewolf'; me.role = 'villager'; }
+      return json(res, 200, { code: room.code });
+    }
     if (p === '/api/create') {
       const name = cleanName(body.name);
       if (!name) fail('noName');
       const room = createRoom({ isPublic: false });
-      const host = { id: newId(), token, name, alive: true, role: null, connected: 0, variant: cleanVariant(body.variant) };
+      const host = { id: newId(), token, name, alive: true, role: null, connected: 0, variant: cleanVariant(body.variant), frame: cleanFrame(body.frame) };
       room.players.push(host); room.hostId = host.id;
       return json(res, 200, { code: room.code });
     }
@@ -826,7 +880,7 @@ async function api(req, res, url) {
       const room = rooms.get(String(body.code || '').toUpperCase().trim());
       if (!room) fail('noRoom');
       const again = findByToken(room, token);
-      if (again) { if (room.phase === 'lobby' && body.variant) { again.variant = cleanVariant(body.variant); broadcastSoon(room); } return json(res, 200, { code: room.code }); } // повторно влизане
+      if (again) { if (room.phase === 'lobby' && body.variant) { again.variant = cleanVariant(body.variant); again.frame = cleanFrame(body.frame); broadcastSoon(room); } return json(res, 200, { code: room.code }); } // повторно влизане
       if (room.isPublic) fail('noRoom');
       if (room.phase !== 'lobby') fail('started'); // без нови участници след старта
       if (room.players.length >= R.MAX_PLAYERS) fail('full');
@@ -834,7 +888,7 @@ async function api(req, res, url) {
       if (!name) fail('noName');
       let n = name; let i = 2;
       while (room.players.some((x) => x.name.toLowerCase() === n.toLowerCase())) n = `${name} ${i++}`;
-      room.players.push({ id: newId(), token, name: n, alive: true, role: null, connected: 0, variant: cleanVariant(body.variant) });
+      room.players.push({ id: newId(), token, name: n, alive: true, role: null, connected: 0, variant: cleanVariant(body.variant), frame: cleanFrame(body.frame) });
       broadcastSoon(room);
       return json(res, 200, { code: room.code });
     }

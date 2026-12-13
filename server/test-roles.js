@@ -172,6 +172,27 @@ const count = (arr, r) => arr.filter((x) => x === r).length;
     console.log('ok: Четецът на следи изключва невярното място — публично, анонимно, веднъж');
   }
 
+  // --- втора нощ: следа „трима заподозрени“; Четецът изключва един невинен
+  {
+    const g = await setup(['werewolf', 'oracle', 'villager', 'villager', 'villager']);
+    await g.at(0).must('night', { actor: g.at(0).id(), target: g.at(2).id() });
+    await waitFor(() => g.phase() === 'discuss', 5000, 'discuss');
+    assert.equal(g.room.trails[0].kind, 'places');
+    for (const i of [0, 1, 3, 4]) await g.at(i).must('ready');
+    await waitFor(() => g.phase() === 'vote');
+    for (const i of [0, 1, 3, 4]) await g.at(i).must('vote', { target: 'skip' });
+    await waitFor(() => g.phase() === 'night', 5000, 'night 2');
+    await g.at(0).must('night', { actor: g.at(0).id(), target: g.at(3).id() });
+    await waitFor(() => g.phase() === 'discuss', 5000, 'discuss 2');
+    const tr = g.room.trails[1];
+    assert.equal(tr.kind, 'trio'); assert.equal(tr.suspects.length, 3);
+    assert.ok(tr.suspects.includes(g.at(0).id()), 'actor among the three');
+    assert.ok(!tr.suspects.includes(g.at(3).id()), 'victim is not a suspect');
+    await g.at(1).must('rule');
+    assert.ok(tr.ruledOut && tr.ruledOut !== g.at(0).id(), 'an innocent is ruled out');
+    console.log('ok: втора нощ — следа от трима заподозрени с извършителя; Четецът изключва невинен');
+  }
+
   // --- Камбанар решава равенството
   {
     const g = await setup(['werewolf', 'bellkeeper', 'villager', 'villager', 'villager', 'villager']);
